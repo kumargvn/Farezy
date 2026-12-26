@@ -83,9 +83,9 @@ def _leg_sql(t: str) -> str:
     """One fare as JSON, with local departure and arrival times."""
     return f"""(SELECT to_jsonb({t}) || jsonb_build_object(
         'origin_city', a.city, 'destination_city', b.city,
-        'departs', {t}.depart_at AT TIME ZONE a.timezone,
-        'arrives', ({t}.depart_at + {t}.duration_minutes * interval '1 minute') AT TIME ZONE b.timezone)
-        FROM airports a, airports b WHERE a.iata = {t}.origin AND b.iata = {t}.destination)"""
+        'departs', ({t}).depart_at AT TIME ZONE a.timezone,
+        'arrives', (({t}).depart_at + ({t}).duration_minutes * interval '1 minute') AT TIME ZONE b.timezone)
+        FROM airports a, airports b WHERE a.iata = ({t}).origin AND b.iata = ({t}).destination)"""
 
 
 ONE_WAY = "fares o"
@@ -124,15 +124,15 @@ def _find(conn, q: FareSearch, origins, destinations, flex: int, order: str, lim
             AND (%(stops)s::int IS NULL OR r.stops <= %(stops)s)"""
         args |= {"rfrom": q.return_date - span, "rto": q.return_date + span}
         tables, price, minutes = ROUND_TRIP, "o.price + r.price", "o.duration_minutes + r.duration_minutes"
-        inbound, ids = _leg_sql("r"), "o.id, r.id"
+        inbound, ids = "r", "o.id, r.id"
         kind = "o.origin, o.destination, o.airline, r.airline"
     else:
-        tables, price, minutes, inbound, ids = ONE_WAY, "o.price", "o.duration_minutes", "NULL::jsonb", "o.id"
+        tables, price, minutes, inbound, ids = ONE_WAY, "o.price", "o.duration_minutes", "NULL::fares", "o.id"
         kind = "o.origin, o.destination, o.airline"
     first, second = (price, minutes) if order == "price" else (minutes, price)
     rows = conn.execute(
-        f"""SELECT o, r, price FROM (
-              SELECT DISTINCT ON ({kind}) {_leg_sql("o")} AS o, {inbound} AS r, {price} AS price,
+        f"""SELECT {_leg_sql("best.o")} AS o, {_leg_sql("best.r")} AS r, price FROM (
+              SELECT DISTINCT ON ({kind}) o, {inbound} AS r, {price} AS price,
                   {first} AS first, {second} AS second, ARRAY[{ids}] AS ids
               FROM {tables} WHERE {where} ORDER BY {kind}, {first}, {second}, {ids}) best
             ORDER BY first, second, ids LIMIT %(limit)s""",
