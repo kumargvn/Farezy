@@ -75,6 +75,66 @@ def test_ai_problems_do_not_show_settings(client, turn, code):
     assert "GEMINI" not in response.text
 
 
+class FakeSpeech:
+    def __init__(self, problem=None):
+        self.problem, self.asked = problem, []
+
+    def _answer(self, answer, *asked):
+        self.asked.append(asked)
+        if self.problem:
+            raise self.problem
+        return answer
+
+    def transcribe(self, *asked):
+        return self._answer("దుబాయ్", *asked)
+
+    def speak(self, *asked):
+        return self._answer(b"RIFF", *asked)
+
+
+@pytest.fixture
+def spoken(conn, client):
+    """Yields a page connected to a chat whose last answer is "Hello", the chat's id and the speech service."""
+    chat_id = client(say("Hello")).post("/api/chat", json={"text": "Hi"}).json()["chat_id"]
+    speech = FakeSpeech()
+    app = server.create_app(speech=lambda: speech, connection=lambda: nullcontext(conn))
+    return TestClient(app, headers={"Origin": PAGE}), chat_id, speech
+
+
+def record(web, visitor="203.0.113.5", lang="te-IN", content=b"sound" * 10_000, media_type="audio/webm;codecs=opus"):
+    return web.post("/api/listen", params={"lang": lang}, content=content,
+                    headers={"Content-Type": media_type, "X-Visitor": visitor})
+
+
+def test_recordings_become_text_and_answers_become_sound(spoken):
+    web, chat_id, speech = spoken
+    heard = record(web)
+    assert heard.json() == {"text": "దుబాయ్"} and heard.headers["access-control-allow-origin"] == PAGE
+    sound = web.post("/api/speak", json={"chat_id": chat_id})
+    assert sound.content == b"RIFF" and sound.headers["content-type"] == "audio/wav"
+    assert speech.asked == [(b"sound" * 10_000, "audio/webm", "te-IN"), ("Hello",)]
+
+
+def test_speech_service_only_gets_what_the_page_sends(spoken):
+    web, _, speech = spoken
+    assert record(web, content=b"x" * (server.MAX_RECORDING + 1)).status_code == 413
+    assert record(web, content=b"").status_code == record(web, media_type="text/html").status_code == 400
+    assert record(web, lang="xx").status_code == 422
+    assert web.post("/api/speak", json={"chat_id": "other"}).json()["error"] == "chat_not_found"
+    assert web.post("/api/speak", json={"text": "Say this"}).status_code == 422
+    assert speech.asked == []
+
+
+def test_speech_stays_within_the_free_limit(spoken):
+    web, chat_id, speech = spoken
+    for visitor, sent in (("203.0.113.5", 8), ("203.0.113.6", 7)):
+        assert [record(web, visitor).status_code for _ in range(sent)] == [200] * sent
+    assert record(web, "203.0.113.7").json()["error"] == "speech_limit" and len(speech.asked) == 15
+    speech.problem = ModelError("used up", limit_reached=True)
+    refused = web.post("/api/speak", json={"chat_id": chat_id})
+    assert refused.status_code == 503 and refused.json()["error"] == "speech_limit"
+
+
 def test_bad_requests_are_refused(client):
     web = client()
     assert web.post("/api/chat", json={"text": "Hi", "chat_id": "nope"}).json()["error"] == "chat_not_found"

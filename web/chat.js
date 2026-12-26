@@ -1,11 +1,12 @@
 // The conversation panel: talk or type to the agent, hear the answer and see the fares.
 
 import { LANGUAGES, languageOf } from "./languages.js";
-import { canListen, findVoice, listen, speak, SpeechError, stopSpeaking, unlock } from "./speech.js";
+import { canListen, findVoice, listen, play, recordInstead, records, speak, SpeechError, stopSpeaking, unlock } from "./speech.js";
 import { el, money, showDate, showLength } from "./ui.js";
 
 const WAKE_LIMIT = 120_000; // a free server that has been idle takes about a minute to start
 const REPLY_LIMIT = 120_000;
+const SPEECH_LIMIT = 45_000;
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -26,6 +27,20 @@ function connect(api) {
       await pause(3000);
     }
     throw new ServerError("unavailable");
+  }
+
+  async function speechService(path, body, type) {
+    let response;
+    try {
+      response = await fetch(`${api}/api/${path}`, {
+        method: "POST", headers: { "Content-Type": type }, body, signal: AbortSignal.timeout(SPEECH_LIMIT),
+      });
+    } catch {
+      throw new ServerError("unavailable");
+    }
+    if (response.ok) return response;
+    const { error } = await response.json().catch(() => ({}));
+    throw new ServerError(error === "speech_limit" ? error : "speech");
   }
 
   return {
@@ -53,6 +68,17 @@ function connect(api) {
       chatId = body.chat_id;
       return body;
     },
+    /** The words in a recording. */
+    async transcribe(recording, lang) {
+      await this.wake();
+      const response = await speechService(`listen?lang=${lang}`, recording, recording.type);
+      return (await response.json()).text;
+    },
+    /** The last answer as a sound file. */
+    async readAloud() {
+      const response = await speechService("speak", JSON.stringify({ chat_id: chatId }), "application/json");
+      return response.arrayBuffer();
+    },
   };
 }
 
@@ -72,6 +98,7 @@ export function startChat(api) {
   let state = "idle"; // idle, listening, thinking or speaking
   let talk = 0; // number of the spoken conversation in progress, or 0
   let talks = 0;
+  let asking = false; // whether an answer is on its way
   let ear = null;
   let quiet = null; // settles when the last recognition has let go of the microphone
   const words = () => LANGUAGES[lang];
@@ -92,13 +119,24 @@ export function startChat(api) {
     return bubble;
   }
 
-  function showFare(option) {
-    const leg = (l) => el("div", { className: "fare-leg" },
-      el("strong", {}, `${l.departs.slice(11, 16)} ${l.origin_city} – ${l.arrives.slice(11, 16)} ${l.destination_city}`),
+  function showNote() {
+    byId("chat-note").textContent = `${words().note} ${records(lang) ? words().records : words().listens}`;
+  }
+
+  /** Say that the voice will be recorded, before the microphone opens. Once for each language. */
+  function warnOfRecording() {
+    showNote();
+    if (!records(lang) || log.querySelector(`.recording[lang="${lang}"]`)) return;
+    add("notice", words().records).classList.add("recording");
+  }
+
+  function showFare(option, index) {
+    const leg = (l, number = "") => el("div", { className: "fare-leg" },
+      el("strong", {}, `${number}${l.departs.slice(11, 16)} ${l.origin_city} – ${l.arrives.slice(11, 16)} ${l.destination_city}`),
       el("span", {}, `${showDate(l.departs, undefined, lang)}, ${showLength(l.duration_minutes)}, ${l.stops ? words().stops(l.stops) : words().direct}`),
       el("span", {}, `${l.airline}. ${l.checked_bag_kg ? words().bag(l.checked_bag_kg) : l.checked_bags ? words().bags(l.checked_bags) : words().noBag}`));
     return el("article", { className: "fare" },
-      el("div", {}, leg(option.outbound), option.inbound ? leg(option.inbound) : ""),
+      el("div", {}, leg(option.outbound, `${index + 1}. `), option.inbound ? leg(option.inbound) : ""),
       el("div", { className: "fare-price" },
         el("b", { className: "price" }, money(option.total_price, option.currency)), el("span", {}, words().total),
         Number(option.saving) ? el("span", {}, words().saves(money(option.saving, option.currency))) : "",
@@ -107,6 +145,7 @@ export function startChat(api) {
 
   /** Send one message and show the answer. Returns the text to read out. */
   async function ask(text, spoken) {
+    asking = true;
     show("thinking");
     const slow = setTimeout(() => { if (state === "thinking") status.textContent = words().waking; }, 5000);
     server.wake().then(() => {
@@ -127,6 +166,7 @@ export function startChat(api) {
       add("notice", words()[error instanceof ServerError ? error.message : "unavailable"]);
       return null;
     } finally {
+      asking = false;
       clearTimeout(slow);
     }
   }
@@ -139,19 +179,26 @@ export function startChat(api) {
       ear = null;
     }
     stopSpeaking();
-    if (state !== "thinking") show("idle", message);
+    if (!asking) show("idle", message);
   }
 
-  /** Read text out. Returns false if this device has no voice for it. */
-  async function say(text) {
+  /** Read text out, with the device's voice or else a sound file. Returns false if there is neither. */
+  async function say(text, soundFile) {
+    const mine = talk;
     show("speaking");
-    return speak(text, languageOf(text, lang));
+    const language = languageOf(text, lang);
+    const voice = await findVoice(language);
+    if (mine !== talk) return true;
+    return voice === null ? play(soundFile()) : speak(text, language);
   }
+
+  const greetingFile = async () => (await fetch(`greetings/${lang}.mp3`)).arrayBuffer(); // the same words as hello
 
   /** Listen, answer aloud and listen again, until the person stops or goes quiet. */
   async function converse(greeting) {
     const mine = talk = ++talks;
-    if (greeting) await say(greeting);
+    warnOfRecording();
+    if (greeting) await say(greeting, greetingFile);
     await quiet;
     while (mine === talk) {
       show("listening");
@@ -162,20 +209,30 @@ export function startChat(api) {
           bubble ??= add("you", text);
           bubble.textContent = text;
           log.scrollTop = log.scrollHeight;
+        }, (recording) => {
+          show("thinking");
+          return server.transcribe(recording, lang);
         });
         heard = await ear.heard;
         ear = null;
       } catch (error) {
         ear = null;
+        bubble?.remove();
         if (mine !== talk) return;
-        return endTalk(words()[error instanceof SpeechError ? error.message : "speech"]);
+        const reason = error instanceof SpeechError || error instanceof ServerError ? error.message : "speech";
+        if (["language", "network"].includes(reason) && recordInstead(lang)) {
+          warnOfRecording();
+          continue;
+        }
+        return endTalk(words()[reason]);
       }
-      if (mine !== talk) { bubble?.remove(); return; }
+      if (!heard || mine !== talk) bubble?.remove();
+      if (mine !== talk) return;
       if (!heard) return endTalk(words().quiet);
       const answer = await ask(heard, true);
       if (mine !== talk) return show("idle");
       if (!answer) return endTalk();
-      const spoken = await say(answer);
+      const spoken = await say(answer, () => server.readAloud());
       if (mine !== talk) return;
       if (!spoken) return endTalk(words()[(await findVoice(languageOf(answer, lang))) === null ? "noVoice" : "start"]);
     }
@@ -185,12 +242,12 @@ export function startChat(api) {
     lang = next;
     picker.value = next;
     panel.lang = next;
-    const { type, send, close, note, hello } = words();
+    const { type, send, close, hello } = words();
     input.placeholder = type;
     input.setAttribute("aria-label", type);
     byId("chat-send").textContent = send;
     byId("chat-close").setAttribute("aria-label", close);
-    byId("chat-note").textContent = note;
+    showNote();
     const greeting = log.querySelector(".bubble");
     if (greeting && log.children.length === 1) Object.assign(greeting, { textContent: hello, lang: next });
     show(state);

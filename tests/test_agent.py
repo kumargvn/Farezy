@@ -218,3 +218,24 @@ def test_tool_schemas_use_only_common_keywords():
 ])
 def test_amounts_in_words_are_held_back(text, ok):
     assert (find_problem(text, []) is None) == ok
+
+
+def test_the_cheapest_means_the_cheapest(conn, add_fare):
+    """The page numbers the options, and a dearer one is not requested without asking again."""
+    asked = add_fare("HYD", "DXB", "2035-03-10", 13500)
+    cheapest = add_fare("HYD", "DXB", "2035-03-09", 11200)
+    for hour in (6, 9):
+        add_fare("HYD", "SHJ", "2035-03-10", 12000 + hour, depart_at=f"2035-03-10T{hour:02}:00Z")
+    book = {"name": "Asha", "contact": "asha@example.com"}
+    dearer = call("create_booking_request", **book, itinerary_id=asked)
+    model = Script(
+        call("search_fares", **SEARCH, flex_days=2, include_nearby=True), say("INR 11,200"),
+        say("The one for INR 13,500?"), dearer, say("I picked a dearer one. Which one?"),
+        call("create_booking_request", **book, itinerary_id=cheapest), say("Sent"))
+    agent = Agent(conn, model)
+    shown = agent.reply("Hyderabad to Dubai around 10 March 2035").options
+    prices = [int(o.total_price) for o in shown]
+    assert shown[0].itinerary_id == cheapest and asked in [o.itinerary_id for o in shown] and prices == sorted(prices)
+    agent.reply("Book the cheapest one. Asha, asha@example.com")
+    assert agent.reply("Yes").booking is None and model.last_result()["error"] == "cheaper_option"
+    assert agent.reply("The cheapest, yes").booking.itinerary.itinerary_id == cheapest

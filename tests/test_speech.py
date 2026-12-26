@@ -4,13 +4,17 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from typing import get_args
 
 import pytest
+
+from farezy.server import Language
 
 SPEECH = Path(__file__).parent.parent / "web" / "speech.js"
 RUN_JS = """
 import { readFileSync } from "node:fs";
 const { voices, langs, texts } = JSON.parse(readFileSync(0));
+Object.defineProperty(globalThis, "navigator", { value: { vendor: "" } });
 globalThis.window = { speechSynthesis: { getVoices: () => voices } };
 const { findVoice, pieces, speakable } = await import(process.argv[1]);
 console.log(JSON.stringify({
@@ -45,3 +49,14 @@ def test_text_is_made_easy_to_read_out():
     assert reference == ["Your request is F Z A C D 3 4 6 7."]
     assert hindi == ["यह ₹13,500 है।", "क्या मैं भेजूँ?"]
     assert all(len(p) <= 140 for p in split) and " ".join(split) == long.strip()
+
+
+def test_page_and_server_know_the_same_languages():
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", """
+const { LANGUAGES } = await import(process.argv[1]);
+console.log(JSON.stringify(Object.fromEntries(Object.entries(LANGUAGES).map(([k, v]) => [k, Object.keys(v)]))));
+""", (SPEECH.parent / "languages.js").as_uri()], capture_output=True, text=True, check=True)
+    languages = json.loads(done.stdout)
+    assert set(languages) == set(get_args(Language)) == {f.stem for f in (SPEECH.parent / "greetings").iterdir()}
+    assert len({tuple(keys) for keys in languages.values()}) == 1  # the same messages in each

@@ -32,31 +32,47 @@ class ChatModel(Protocol):
         """Return the next "model" message. Each tool has a name, description and JSON schema."""
 
 
+def gemini_client(api_key: str | None = None, base_url: str | None = None, version: str | None = None):
+    from google import genai  # slow to import, and only the chat and its speech need it
+    from google.genai import types
+
+    key = api_key or os.environ.get("GEMINI_API_KEY")
+    if not key:
+        raise ModelError("No Gemini key found. Put GEMINI_API_KEY=your-key in a file named .env in this folder")
+    return genai.Client(
+        api_key=key, vertexai=False,
+        http_options=types.HttpOptions(
+            base_url=base_url, api_version=version, timeout=TIMEOUT_SECONDS * 1000,
+            retry_options=types.HttpRetryOptions(
+                attempts=ATTEMPTS, initial_delay=0.5, max_delay=4,
+                http_status_codes=[408, 500, 502, 503, 504],  # not 429, because retries also count to the limit
+            ),
+        ),
+    )
+
+
+def ask_gemini(client: Any, model: str, contents: Any, config: Any) -> Any:
+    """Make one call, turning a failure into a ModelError."""
+    import httpx2
+    from google.genai.errors import APIError
+
+    try:
+        return client.models.generate_content(model=model, contents=contents, config=config)
+    except APIError as error:
+        raise ModelError(_explain(error.code), limit_reached=error.code == 429) from error
+    except httpx2.HTTPError as error:
+        raise ModelError("The AI service did not answer. Please try again") from error
+
+
 class Gemini:
     def __init__(self, model: str, api_key: str | None = None, base_url: str | None = None):
-        from google import genai  # slow to import, and only chat needs it
         from google.genai import types
 
-        key = api_key or os.environ.get("GEMINI_API_KEY")
-        if not key:
-            raise ModelError("No Gemini key found. Put GEMINI_API_KEY=your-key in a file named .env in this folder")
         self._types = types
         self._model = model
-        self._client = genai.Client(
-            api_key=key, vertexai=False,
-            http_options=types.HttpOptions(
-                base_url=base_url, timeout=TIMEOUT_SECONDS * 1000,
-                retry_options=types.HttpRetryOptions(
-                    attempts=ATTEMPTS, initial_delay=0.5, max_delay=4,
-                    http_status_codes=[408, 500, 502, 503, 504],  # not 429, because retries also count to the limit
-                ),
-            ),
-        )
+        self._client = gemini_client(api_key, base_url)
 
     def generate(self, system: str, messages: list[dict], tools: list[dict]) -> dict:
-        import httpx2
-        from google.genai.errors import APIError
-
         types = self._types
         config = types.GenerateContentConfig(
             system_instruction=system,
@@ -67,14 +83,7 @@ class Gemini:
                 for t in tools
             ])],
         )
-        try:
-            response = self._client.models.generate_content(
-                model=self._model, contents=[self._content(m) for m in messages], config=config)
-        except APIError as error:
-            raise ModelError(_explain(error.code), limit_reached=error.code == 429) from error
-        except httpx2.HTTPError as error:
-            raise ModelError("The AI service did not answer. Please try again") from error
-        return self._message(response)
+        return self._message(ask_gemini(self._client, self._model, [self._content(m) for m in messages], config))
 
     def _content(self, message: dict) -> Any:
         types = self._types

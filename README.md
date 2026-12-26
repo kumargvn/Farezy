@@ -46,17 +46,23 @@ farezy serve --web dist
 
 Open http://localhost:8000 in Chrome, Edge or Safari and choose **Talk to Farezy**. Pick English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi and speak. Farezy answers aloud, shows the fares and listens again until you stop. You can also type.
 
-Speech uses the browser's own features, which are free and need no key. The browser may send your voice to its maker's speech service. What works depends on the browser:
+Speech uses the browser's own features first, which are free and need no key. The browser may send your voice to its maker's speech service. This is what browsers offer, from their published lists and not from tests on each device:
 
 | | Listens | Speaks |
 |---|---|---|
 | Chrome on Android | All seven | All but Marathi and Malayalam are in the lists. Those two depend on the phone |
 | Edge on a computer | If its speech service is reachable | All but Malayalam are in the lists |
-| Chrome on Windows | All seven | English and Hindi, and Tamil if Windows has its voice. The others are answered in writing |
-| Safari on iPhone and Mac | English and Hindi. Type the others | All but Malayalam are in the lists |
-| Firefox | No, type instead | If the device has a voice |
+| Chrome on Windows | All seven | English and Hindi, and Tamil if Windows has its voice |
+| Safari on iPhone and Mac | English and Hindi | All but Malayalam are in the lists |
+| Firefox | No | If the device has a voice |
 
-This table comes from published browser and voice lists, not from tests on each device. To use another speech service, replace `web/speech.js`. To add a language, edit `web/languages.js`.
+**The chat server fills the gaps** with Google's speech models, on the same key as the chat:
+
+- To listen, the page records until you pause and sends the recording. It says so first, because Google may keep it on the free tier. Farezy does not store recordings.
+- To speak, the page plays a sound file of the answer. The greetings are files in `web/greetings`, so they use none of the allowance.
+- The free allowance for speaking is small. Google allows 3 answers a minute for each model, and others report 10 a day. Farezy uses four models in turn, so expect about 40 spoken answers a day for everyone together. After that it answers in writing. Devices with their own voice are not affected.
+
+`web/speech.js` decides which one is used, and `src/farezy/speech.py` is the only file that knows Google's speech service. To add a language, see the top of `web/languages.js`.
 
 From Python, `Agent(conn, load_model(), chat_id).reply(text)` answers one message. Chats are stored in the database, so any server can continue one.
 
@@ -66,11 +72,11 @@ These rules are checked in code, not only in the instructions to the AI:
 
 - **Card numbers** are removed before a message reaches the AI or the database.
 - **Amounts of 1,000 or more**, and smaller ones written after ₹, INR or Rs, must match a tool result or something the traveler wrote. Otherwise the reply is held back and rewritten. Rupee amounts written in words in any of the page's languages are held back too. Airline names, times and amounts in words in other languages are not checked this way.
-- **Booking requests** need an option and a typed contact from before the traveler's latest message, so the agent has to ask before it sends one. Nothing is ever confirmed or ticketed.
+- **Booking requests** need an option and a typed contact from before the traveler's latest message, so the agent has to ask before it sends one. If the traveler asked for the cheapest and the request is for a dearer option, the agent has to ask once more. Nothing is ever confirmed or ticketed.
 
 Asking for missing dates instead of guessing, reading the details back, staying on topic and replying in the traveler's language depend on the AI following its instructions.
 
-**Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. They are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
+**Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. Speech through the server has its own limits: for each address 8 recordings a minute and 100 a day, and 6 spoken answers a minute and 20 a day. For everyone together it is 15 and 300 recordings, and 12 and 40 answers. All are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
 
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
 

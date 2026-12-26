@@ -1,4 +1,4 @@
-"""The web chat: one endpoint that answers a message, with a limit on how many each visitor sends.
+"""The web chat: answers messages, and listens or speaks for browsers that cannot. Each visitor has limits.
 
 Settings, from the environment:
     FAREZY_ORIGINS    sites whose pages may call this server, separated by commas
@@ -9,27 +9,37 @@ Settings, from the environment:
 import ipaddress
 import logging
 import os
+import time
+from collections import deque
 from collections.abc import Callable
 from functools import cache
-from typing import Literal
+from threading import Lock
+from typing import Annotated, Literal
 
 import psycopg
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .agent import MAX_MESSAGE, Agent, ChatError, ChatNotFound, Reply
+from .agent import MAX_MESSAGE, Agent, ChatError, ChatNotFound, Reply, last_answer
 from .db import connect
 from .llm import ChatModel, ModelError, load_model
+from .speech import Speech, load_speech
 
 log = logging.getLogger(__name__)
 
 # (who, period, messages). Testers in one office share an address, so these leave room for a few people.
 # Google's free tier allows about 15 model calls a minute in all, and one message usually takes 1 to 3.
 LIMITS = (("visitor", "minute", 8), ("visitor", "day", 150), ("everyone", "day", 500))
+# (seconds, for each visitor, for everyone). Google's free limits for speech, which are separate from the chat's.
+LISTEN_LIMITS = ((60, 8, 15), (86_400, 100, 300))
+SPEAK_LIMITS = ((60, 6, 12), (86_400, 20, 40))
 MAX_BODY = 16_000  # bytes, enough for the longest message in any script
+MAX_RECORDING = 1_000_000  # bytes. The page stops after 30 seconds, which is about 200 KB
+RECORDINGS = ("audio/webm", "audio/mp4", "audio/ogg")
+Language = Literal["en-IN", "hi-IN", "te-IN", "ta-IN", "kn-IN", "ml-IN", "mr-IN"]  # as in web/languages.js
 SITE_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     "X-Content-Type-Options": "nosniff",
@@ -47,7 +57,16 @@ class ChatReply(Reply):
     chat_id: str
 
 
-Code = Literal["too_many_messages", "ai_limit", "ai_unavailable", "chat_not_found", "bad_message", "unavailable"]
+class SpeakRequest(BaseModel):
+    """Only the last answer of a chat can be read aloud, so the free allowance cannot be spent on other text."""
+    chat_id: str = Field(max_length=64)
+
+
+async def _recording(request: Request) -> bytes:
+    return await request.body()
+
+
+Code = Literal["too_many_messages", "ai_limit", "speech_limit", "ai_unavailable", "chat_not_found", "bad_message", "unavailable"]
 
 
 def _error(status: int, code: Code, message: str) -> JSONResponse:
@@ -83,18 +102,53 @@ def over_limit(conn: psycopg.Connection, visitor: str) -> bool:
     return False
 
 
+class Allowance:
+    """Counts uses in memory, because asking the database would slow down every spoken sentence.
+
+    A restart clears the counts. Google's own free limit still applies then.
+    """
+
+    def __init__(self, limits: tuple[tuple[int, int, int], ...]):
+        self._limits = limits
+        self._uses: deque[tuple[float, str]] = deque()
+        self._lock = Lock()
+
+    def use(self, visitor: str) -> bool:
+        """Count one use, or return False if it would be over a limit."""
+        with self._lock:
+            now = time.monotonic()
+            while self._uses and now - self._uses[0][0] >= max(seconds for seconds, _, _ in self._limits):
+                self._uses.popleft()
+            for seconds, each, everyone in self._limits:
+                recent = [who for when, who in self._uses if now - when < seconds]
+                if len(recent) >= everyone or recent.count(visitor) >= each:
+                    return False
+            self._uses.append((now, visitor))
+            return True
+
+
+def _model_problem(error: ModelError, limit: Code) -> JSONResponse:
+    log.warning("AI model: %s", error)  # may name settings, so visitors do not see it
+    if error.limit_reached:
+        return _error(503, limit, "The AI limit is reached for now")
+    return _error(503, "ai_unavailable", "The AI service is not available")
+
+
 def create_app(
     model: Callable[[], ChatModel] = cache(load_model),
+    speech: Callable[[], Speech] = cache(load_speech),
     connection: Callable[[], psycopg.Connection] = connect,
     web: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Farezy", docs_url=None, redoc_url=None, openapi_url=None)
+    listening, speaking = Allowance(LISTEN_LIMITS), Allowance(SPEAK_LIMITS)
 
     @app.middleware("http")
     async def check_request(request: Request, call_next):
         if request.method == "POST":
             size = request.headers.get("content-length", "")
-            if not size.isdecimal() or int(size) > MAX_BODY:
+            most = MAX_RECORDING if request.url.path == "/api/listen" else MAX_BODY
+            if not size.isdecimal() or int(size) > most:
                 return _error(413, "bad_message", "The message is too long")
         response = await call_next(request)
         response.headers.update(SITE_HEADERS)
@@ -118,17 +172,44 @@ def create_app(
                 if over_limit(conn, _visitor(request)):
                     return _error(429, "too_many_messages", "Too many messages. Please wait a while")
                 agent = Agent(conn, model(), message.chat_id)
-                reply = agent.reply(message.text, message.spoken)
+                reply = agent.reply(message.text, spoken=message.spoken, cards=True)
                 return ChatReply(chat_id=agent.chat_id, **dict(reply))
         except ChatNotFound as error:
             return _error(404, "chat_not_found", str(error))
         except ChatError as error:
             return _error(400, "bad_message", str(error))
         except ModelError as error:
-            log.warning("AI model: %s", error)  # may name settings, so visitors do not see it
-            if error.limit_reached:
-                return _error(503, "ai_limit", "The AI limit is reached for now")
-            return _error(503, "ai_unavailable", "The AI service is not available")
+            return _model_problem(error, "ai_limit")
+        except psycopg.Error:
+            log.exception("Database problem")
+            return _error(503, "unavailable", "Farezy is not available")
+
+    @app.post("/api/listen")
+    def listen(lang: Language, recording: Annotated[bytes, Depends(_recording)], request: Request):
+        """Turn a recording into text. It is not stored here."""
+        media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if media_type not in RECORDINGS or not recording:
+            return _error(400, "bad_message", "This is not a recording that can be read")
+        if not listening.use(_visitor(request)):
+            return _error(429, "speech_limit", "The free speech limit is reached for now")
+        try:
+            return {"text": speech().transcribe(recording, media_type, lang)}
+        except ModelError as error:
+            return _model_problem(error, "speech_limit")
+
+    @app.post("/api/speak", response_class=Response)
+    def speak(wanted: SpeakRequest, request: Request):
+        """Read the last answer of a chat aloud."""
+        if not speaking.use(_visitor(request)):
+            return _error(429, "speech_limit", "The free speech limit is reached for now")
+        try:
+            with connection() as conn:
+                text = last_answer(conn, wanted.chat_id)
+            return Response(speech().speak(text), media_type="audio/wav")
+        except ChatNotFound as error:
+            return _error(404, "chat_not_found", str(error))
+        except ModelError as error:
+            return _model_problem(error, "speech_limit")
         except psycopg.Error:
             log.exception("Database problem")
             return _error(503, "unavailable", "Farezy is not available")
