@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farezy: low fares made easy</title>
+<meta name="description" content="Low fares made easy. Just ask. A demo with invented fares.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#003b3d">
+<meta name="farezy-api" content="">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/baloo-2-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/mukta-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="chat.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true">
+  <symbol id="plane" viewBox="-50 -54 100 108"><path d="M0-50C6-50 9-42 9-33V-14L46 12V23L9 13 7 34 19 43V50L0 45-19 50V43L-7 34-9 13-46 23V12L-9-14V-33C-9-42-6-50 0-50Z"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6.5-4.5h-2a4.5 4.5 0 0 1-9 0h-2a6.5 6.5 0 0 0 5.5 6.4V20H8v2h8v-2h-3v-3.1a6.5 6.5 0 0 0 5.5-6.4Z"/></symbol>
+  <symbol id="Dubai" viewBox="0 0 120 160"><path d="M60 0 62 32H66V56H71V84H77V114H84V160H36V124H43V94H49V66H54V40H58Z"/><path class="far" d="M4 160V112H18V160ZM92 160V98L108 88V160Z"/></symbol>
+  <symbol id="Singapore" viewBox="0 0 120 160"><path d="M2 58C36 50 84 48 119 52L112 65C80 70 40 71 12 68ZM17 70H33L37 160H12ZM51 71H67L70 160H47ZM85 69H101L106 160H81Z"/><path class="far" d="M6 146H114V160H6Z"/></symbol>
+  <symbol id="London" viewBox="0 0 120 160"><path fill-rule="evenodd" d="M60 2 63 16 74 38H79V68H75V160H45V68H41V38H46L57 16ZM60 43a10 10 0 1 0 .01 0Z"/><path class="far" d="M0 160V126H45V160ZM75 160V120H84V112H92V120H120V160Z"/></symbol>
+  <symbol id="Bangkok" viewBox="0 0 120 160"><path d="M60 2 63 28C65 50 71 70 75 92H80L84 116H90L98 160H22L30 116H36L40 92H45C49 70 55 50 57 28Z"/><path class="far" d="M14 78 17 108 22 134 27 160H1L6 134 11 108ZM106 78 109 108 114 134 119 160H93L98 134 103 108Z"/></symbol>
+  <symbol id="Delhi" viewBox="0 0 120 160"><path fill-rule="evenodd" d="M42 38H78V46H86V54H94V62H98V160H22V62H26V54H34V46H42ZM43 160H77V104A17 17 0 0 0 43 104Z"/><path class="far" d="M0 160V148H120V160Z"/></symbol>
+  <symbol id="Mumbai" viewBox="0 0 120 160"><path fill-rule="evenodd" d="M38 62C38 52 43 48 43 48S48 52 48 62V68H72V62C72 52 77 48 77 48S82 52 82 62V84H114V160H6V84H38ZM46 160H74V112L60 96 46 112ZM16 160H30V122L23 113 16 122ZM90 160H104V122L97 113 90 122Z"/></symbol>
+  <symbol id="Hyderabad" viewBox="0 0 120 160"><path fill-rule="evenodd" d="M22 20C29 27 30 30 30 36V50H33V56H30V74H90V56H87V50H90V36C90 30 91 27 98 20 105 27 106 30 106 36V50H109V56H106V160H14V56H11V50H14V36C14 30 15 27 22 20ZM42 160H78V118C78 108 68 100 60 94 52 100 42 108 42 118ZM38 92H46V82H38ZM56 88H64V80H56ZM74 92H82V82H74Z"/></symbol>
+</svg>
+
+<p class="demo"><strong>This is a demo.</strong> The airlines, flights and prices are invented, and nothing can be booked here.</p>
+
+<header id="header">
+  <a class="logo" href="#top" aria-label="Farezy, back to the top"><img src="farezy-logo.svg" alt="" width="154" height="42"></a>
+  <p class="tagline">Low fares made easy. Just ask.</p>
+  <nav aria-label="Page sections">
+    <a href="#fares">Fares</a><a href="#calendar">Calendar</a><a href="#places">Places</a><a href="#how">How it works</a><a href="#questions">Questions</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <svg class="scene" viewBox="0 0 1440 800" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#00343a"/><stop offset=".42" stop-color="#00595c"/><stop offset=".68" stop-color="#4f9a90"/><stop offset=".84" stop-color="#f6cf8d"/><stop offset="1" stop-color="#ffb72b"/></linearGradient>
+        <linearGradient id="trail"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></linearGradient>
+      </defs>
+      <path fill="url(#sky)" d="M0 0H1440V800H0Z"/>
+      <circle cx="1130" cy="600" r="128" fill="#fff0cf"/>
+      <g fill="#fff" opacity=".2"><path d="M700 214c26-34 78-30 94 0 40-14 74 6 78 30H650c4-20 26-34 50-30Z"/><path d="M1240 330c22-28 66-26 80 0 34-12 64 4 68 26h-190c4-18 20-28 42-26Z"/></g>
+      <g class="fly"><path d="M690 118C750 420 1010 500 1226 232" fill="none" stroke="url(#trail)" stroke-width="9" stroke-linecap="round"/>
+      <use href="#plane" x="1158" y="82" width="190" height="205" fill="#ffb72b" transform="rotate(41 1253 184)"/></g>
+      <path fill="#3d857d" d="M0 800V640h70v-34h60v50h90v-70h46v54h100v-28h72v44h96v-66h50v50h110v-30h66v46h100v-60h50v44h96v-30h74v54h90v-76h48v56h110v-30h82v40h130v146Z"/>
+      <g fill="#00494c">
+        <use href="#Hyderabad" x="30" y="560" width="180" height="240"/><use href="#Mumbai" x="260" y="600" width="150" height="200"/>
+        <use href="#Bangkok" x="470" y="560" width="180" height="240"/><use href="#Delhi" x="700" y="600" width="150" height="200"/>
+        <use href="#Dubai" x="856" y="330" width="353" height="470"/><use href="#Singapore" x="1130" y="560" width="180" height="240"/>
+        <use href="#London" x="1290" y="520" width="210" height="280"/>
+      </g>
+      <path fill="#003b3d" d="M0 800V776C240 752 480 790 720 774S1200 754 1440 778V800Z"/>
+    </svg>
+    <div class="wrap">
+      <h1 id="title">Low fares made easy. Just&nbsp;ask.</h1>
+      <button type="button" class="talk" hidden><svg aria-hidden="true"><use href="#mic"/></svg>Talk to Farezy</button>
+      <form id="ask" class="ask">
+        <p class="sentence">
+          <span class="part">Fly from <select id="origin" name="origin" aria-label="From"></select></span>
+          <span class="part">to <select id="destination" name="destination" aria-label="To"></select></span>
+          <span class="part">on <input type="date" id="departDate" name="departDate" aria-label="Departure date" required></span>
+          <span class="part"><select id="trip" name="trip" aria-label="Trip type">
+            <option value="return">and back on</option><option value="oneway">one way</option>
+          </select> <input type="date" id="returnDate" name="returnDate" aria-label="Return date" required></span>
+          <span class="part">for <select id="passengers" name="passengers" aria-label="Passengers"></select></span>
+        </p>
+        <div class="choices">
+          <label>My dates can move by
+            <select id="flexDays" name="flexDays">
+              <option value="0">0 days</option><option value="1">1 day</option>
+              <option value="3" selected>3 days</option><option value="7">7 days</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="includeNearby" name="includeNearby" checked> Nearby airports are fine</label>
+          <label><input type="checkbox" id="direct" name="direct"> Direct flights only</label>
+        </div>
+        <button type="submit">Find low fares</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="fares" class="band fares">
+    <div class="wrap">
+      <div id="answer" aria-live="polite" tabindex="-1"><p>Loading sample fares…</p></div>
+      <aside id="savings" class="savings" hidden></aside>
+    </div>
+  </section>
+
+  <section id="calendar" class="band calendar">
+    <div class="wrap">
+      <div class="month">
+        <div class="month-head">
+          <h2 id="month-name"></h2>
+          <button type="button" id="earlier" class="step" aria-label="Earlier month">←</button>
+          <button type="button" id="later" class="step" aria-label="Later month">→</button>
+        </div>
+        <p id="month-about"></p>
+        <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+        <div id="days" class="days"></div>
+      </div>
+      <div id="pattern" class="pattern"></div>
+    </div>
+  </section>
+
+  <section id="places" class="band places">
+    <div class="wrap">
+      <h2 id="places-title">Where to next?</h2>
+      <p>Lowest one-way sample fare to each city. Pick one to see its flights.</p>
+      <div id="cards" class="cards"></div>
+    </div>
+  </section>
+
+  <section id="how" class="band how">
+    <div class="wrap">
+      <h2>Ask, compare, then let a person book it</h2>
+      <ol>
+        <li><h3>Ask in one sentence</h3><p>Say where, when and how flexible you are. Farezy checks nearby airports and the days around yours as well.</p></li>
+        <li><h3>See what the saving costs you</h3><p>Every fare shows the earlier start, the longer drive, the missing bag or the change fee, before you choose.</p></li>
+        <li><h3>A person finishes the booking</h3><p>Farezy will never take card details or issue a ticket. It will pass your request to a travel agent, who checks the price again.</p></li>
+      </ol>
+      <p class="next" id="chat-news"><strong>Coming next:</strong> talk or type to Farezy in English, Hindi or Telugu. Booking requests are not open on this page yet.</p>
+    </div>
+  </section>
+
+  <section id="questions" class="band faq">
+    <div class="wrap">
+      <div><h2>Good to know before you fly</h2><p>Sample answers, not the policy of any real airline or agent.</p></div>
+      <div id="faq"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <img src="farezy-logo-dark.svg" alt="Farezy" width="154" height="42">
+    <p id="notice"></p>
+  </div>
+</footer>
+
+<button type="button" class="talk floating" hidden><svg aria-hidden="true"><use href="#mic"/></svg>Talk</button>
+
+<dialog id="chat" aria-labelledby="chat-title" data-state="idle">
+  <div class="chat-head">
+    <img src="favicon.svg" alt="" width="36" height="36">
+    <h2 id="chat-title">Farezy</h2>
+    <select id="chat-language" aria-label="Language"></select>
+    <button type="button" id="chat-close" aria-label="Close">×</button>
+  </div>
+  <div id="chat-log" role="log" tabindex="0" aria-labelledby="chat-title"></div>
+  <div class="chat-foot">
+    <div class="chat-voice">
+      <button type="button" id="chat-mic"><svg class="microphone" aria-hidden="true"><use href="#mic"/></svg><svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+      <p id="chat-status" role="status"></p>
+    </div>
+    <form id="chat-form"><input id="chat-text" maxlength="2000" autocomplete="off" enterkeyhint="send"><button id="chat-send">Send</button></form>
+    <p id="chat-note"></p>
+  </div>
+</dialog>
+<noscript><p class="demo">This page needs JavaScript to search the sample fares.</p></noscript>
+</body>
+</html>

@@ -4,9 +4,12 @@ import secrets
 from datetime import date
 
 import pytest
+from dotenv import find_dotenv, load_dotenv
 
 from farezy.db import connect
 from farezy.seed import FARE_COLUMNS, create_tables, load_airports_and_faq
+
+load_dotenv(find_dotenv(usecwd=True))
 
 
 @pytest.fixture(scope="session")
