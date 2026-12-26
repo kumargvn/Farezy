@@ -92,12 +92,12 @@ def test_refused_key_is_explained_without_details(google):
     assert "test-key" not in str(error.value)
 
 
-def test_free_limit_asks_the_traveler_to_wait(google):
+def test_free_limit_is_explained_and_not_retried(google):
     model, replies, requests = google
-    replies += [(429, {"error": {"code": 429}})] * 3
+    replies += [(429, {"error": {"code": 429}})]
     with pytest.raises(ModelError, match="wait a minute"):
         model.generate("", [{"role": "user", "text": "Hi"}], TOOL_SPECS)
-    assert len(requests) == 3
+    assert len(requests) == 1
 
 
 def test_no_connection():
