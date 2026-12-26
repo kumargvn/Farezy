@@ -1,12 +1,14 @@
 """Build the public demo page into dist/, with the sample fares as one JSON file.
 
 The fares come from the same generator that fills the database, so both show the same prices.
+The chat is shown only if --api says where its server is.
 """
 
+import argparse
 import json
 import shutil
-import sys
 from datetime import date
+from html import escape
 from pathlib import Path
 
 from farezy.models import FARE_NOTICE
@@ -39,11 +41,19 @@ def site_data(start: date, days: int = DAYS) -> dict:
     }
 
 
-def build(out: Path) -> None:
+def build(out: Path, api: str = "") -> None:
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(WEB, out, ignore=shutil.ignore_patterns("*.py", "__pycache__"))
+    page = (out / "index.html").read_text(encoding="utf-8")
+    empty = 'name="farezy-api" content=""'
+    (out / "index.html").write_text(
+        page.replace(empty, f'name="farezy-api" content="{escape(api.rstrip("/"))}"'), encoding="utf-8")
     (out / "fares.json").write_text(json.dumps(site_data(date.today()), separators=(",", ":")))
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1] if len(sys.argv) > 1 else WEB.parent / "dist"))
+    parser = argparse.ArgumentParser(description="Build the web page")
+    parser.add_argument("out", nargs="?", type=Path, default=WEB.parent / "dist")
+    parser.add_argument("--api", default="", help='address of the chat server, or "." if it also serves this page')
+    args = parser.parse_args()
+    build(args.out, args.api)

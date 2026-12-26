@@ -1,4 +1,6 @@
+import { startChat } from "./chat.js";
 import { addDays, createSearch } from "./search.js";
+import { el, money, showDate, showLength } from "./ui.js";
 
 const form = document.getElementById("ask");
 const fields = form.elements;
@@ -13,17 +15,6 @@ const PLACES = [
   ["Hyderabad", "Best weather October to February"],
 ];
 
-/** Make an element. Text is always set as text, never as HTML. */
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((c) => c != null && c !== ""));
-  return node;
-}
-
-const money = (amount) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
-const showDate = (iso, options = { weekday: "short", day: "numeric", month: "short" }) =>
-  new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T00:00Z`));
-const showLength = (minutes) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 const capitalFirst = (text) => text[0].toUpperCase() + text.slice(1);
 
 /** Thousands of rupees, short enough for a calendar day on a phone. */
@@ -295,6 +286,10 @@ function start(data) {
 new IntersectionObserver(([title]) => {
   document.getElementById("header").classList.toggle("scrolled", !title.isIntersecting);
 }, { rootMargin: "-72px 0px 0px" }).observe(document.getElementById("title"));
+
+// The chat needs a server, so its buttons stay hidden on a page that was built without one.
+const api = document.querySelector("meta[name=farezy-api]").content;
+if (api) startChat(api === "." ? "" : api);
 
 try {
   const response = await fetch("fares.json");

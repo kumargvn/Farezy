@@ -1,0 +1,22 @@
+# The chat server, on Render's free plan. The database is separate: any Postgres address works.
+# Render asks for the two values marked "sync: false" when the service is created. They are never stored here.
+services:
+  - type: web
+    name: farezy
+    runtime: python
+    plan: free
+    region: singapore  # the closest to India
+    buildCommand: pip install . && python web/build.py dist --api .
+    startCommand: farezy serve --host 0.0.0.0 --port $PORT --web dist
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FAREZY_ORIGINS
+        value: https://farezy.netlify.app
+      - key: FAREZY_IP_HEADER
+        value: CF-Connecting-IP
+      - key: PYTHON_VERSION
+        value: 3.13.5

@@ -7,16 +7,19 @@
 <meta name="description" content="Low fares made easy. Just ask. A demo with invented fares.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#003b3d">
+<meta name="farezy-api" content="">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/baloo-2-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/mukta-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="chat.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true">
   <symbol id="plane" viewBox="-50 -54 100 108"><path d="M0-50C6-50 9-42 9-33V-14L46 12V23L9 13 7 34 19 43V50L0 45-19 50V43L-7 34-9 13-46 23V12L-9-14V-33C-9-42-6-50 0-50Z"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6.5-4.5h-2a4.5 4.5 0 0 1-9 0h-2a6.5 6.5 0 0 0 5.5 6.4V20H8v2h8v-2h-3v-3.1a6.5 6.5 0 0 0 5.5-6.4Z"/></symbol>
   <symbol id="Dubai" viewBox="0 0 120 160"><path d="M60 0 62 32H66V56H71V84H77V114H84V160H36V124H43V94H49V66H54V40H58Z"/><path class="far" d="M4 160V112H18V160ZM92 160V98L108 88V160Z"/></symbol>
   <symbol id="Singapore" viewBox="0 0 120 160"><path d="M2 58C36 50 84 48 119 52L112 65C80 70 40 71 12 68ZM17 70H33L37 160H12ZM51 71H67L70 160H47ZM85 69H101L106 160H81Z"/><path class="far" d="M6 146H114V160H6Z"/></symbol>
   <symbol id="London" viewBox="0 0 120 160"><path fill-rule="evenodd" d="M60 2 63 16 74 38H79V68H75V160H45V68H41V38H46L57 16ZM60 43a10 10 0 1 0 .01 0Z"/><path class="far" d="M0 160V126H45V160ZM75 160V120H84V112H92V120H120V160Z"/></symbol>
@@ -59,6 +62,7 @@
     </svg>
     <div class="wrap">
       <h1 id="title">Low fares made easy. Just&nbsp;ask.</h1>
+      <button type="button" class="talk" hidden><svg aria-hidden="true"><use href="#mic"/></svg>Talk to Farezy</button>
       <form id="ask" class="ask">
         <p class="sentence">
           <span class="part">Fly from <select id="origin" name="origin" aria-label="From"></select></span>
@@ -123,7 +127,7 @@
         <li><h3>See what the saving costs you</h3><p>Every fare shows the earlier start, the longer drive, the missing bag or the change fee, before you choose.</p></li>
         <li><h3>A person finishes the booking</h3><p>Farezy will never take card details or issue a ticket. It will pass your request to a travel agent, who checks the price again.</p></li>
       </ol>
-      <p class="next"><strong>Being built now:</strong> typed chat. Voice, in several languages, is planned after that. Booking requests are not open on this page yet.</p>
+      <p class="next" id="chat-news"><strong>Coming next:</strong> talk or type to Farezy in English, Hindi or Telugu. Booking requests are not open on this page yet.</p>
     </div>
   </section>
 
@@ -141,6 +145,26 @@
     <p id="notice"></p>
   </div>
 </footer>
+
+<button type="button" class="talk floating" hidden><svg aria-hidden="true"><use href="#mic"/></svg>Talk</button>
+
+<dialog id="chat" aria-labelledby="chat-title" data-state="idle">
+  <div class="chat-head">
+    <img src="favicon.svg" alt="" width="36" height="36">
+    <h2 id="chat-title">Farezy</h2>
+    <select id="chat-language" aria-label="Language"></select>
+    <button type="button" id="chat-close" aria-label="Close">×</button>
+  </div>
+  <div id="chat-log" role="log" tabindex="0" aria-labelledby="chat-title"></div>
+  <div class="chat-foot">
+    <div class="chat-voice">
+      <button type="button" id="chat-mic"><svg class="microphone" aria-hidden="true"><use href="#mic"/></svg><svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+      <p id="chat-status" role="status"></p>
+    </div>
+    <form id="chat-form"><input id="chat-text" maxlength="2000" autocomplete="off" enterkeyhint="send"><button id="chat-send">Send</button></form>
+    <p id="chat-note"></p>
+  </div>
+</dialog>
 <noscript><p class="demo">This page needs JavaScript to search the sample fares.</p></noscript>
 </body>
 </html>

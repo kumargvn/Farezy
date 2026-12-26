@@ -22,6 +22,10 @@ ATTEMPTS = 3
 class ModelError(Exception):
     """The AI model could not be used. The text is safe to show."""
 
+    def __init__(self, message: str, limit_reached: bool = False):
+        super().__init__(message)
+        self.limit_reached = limit_reached
+
 
 class ChatModel(Protocol):
     def generate(self, system: str, messages: list[dict], tools: list[dict]) -> dict:
@@ -64,7 +68,7 @@ class Gemini:
             response = self._client.models.generate_content(
                 model=self._model, contents=[self._content(m) for m in messages], config=config)
         except APIError as error:
-            raise ModelError(_explain(error.code)) from error
+            raise ModelError(_explain(error.code), limit_reached=error.code == 429) from error
         except httpx2.HTTPError as error:
             raise ModelError("The AI service did not answer. Please try again") from error
         return self._message(response)

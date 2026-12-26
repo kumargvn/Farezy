@@ -16,7 +16,7 @@ from farezy.seed import seed
 
 WEB = Path(__file__).parent.parent / "web"
 sys.path.insert(0, str(WEB))
-from build import site_data  # noqa: E402
+from build import build, site_data  # noqa: E402
 
 RUN_JS = """
 import { readFileSync } from "node:fs";
@@ -97,3 +97,9 @@ def test_page_search_matches_python(conn):
             (str(d.depart_date), d.return_date and str(d.return_date), int(d.price_per_person)) for d in py.dates], q
         assert js["typicalPrice"] == (py.typical_price and int(py.typical_price)), q
     assert matched > 40
+
+
+@pytest.mark.parametrize("api,shown", [("", ""), (".", "."), ("https://chat.example/", "https://chat.example")])
+def test_page_knows_where_the_chat_server_is(tmp_path, api, shown):
+    build(tmp_path / "out", api)
+    assert f'<meta name="farezy-api" content="{shown}">' in (tmp_path / "out" / "index.html").read_text()

@@ -19,8 +19,8 @@ from pydantic import BaseModel, ValidationError
 from . import tools
 from .llm import ChatModel
 from .models import (
-    BookingReceipt, BookingRequest, CheapestDates, FareSearch, Handoff, HandoffReceipt,
-    Input, NearbySearch, PolicyQuestion, clean_contact, remove_card_numbers,
+    BookingReceipt, BookingRequest, CheapestDates, FareResults, FareSearch, Handoff, HandoffReceipt,
+    Input, NearbySearch, Option, PolicyQuestion, clean_contact, remove_card_numbers,
 )
 
 log = logging.getLogger(__name__)
@@ -80,6 +80,16 @@ Limits
 - Write short plain sentences. Do not use tables or headings. Never show itinerary ids or tool names.
 """
 
+SPOKEN = """
+This message was spoken, and your reply will be read aloud
+- Use at most 3 short sentences. Give only the best option, and offer to describe the others. The page shows
+  the options, with their times and bags, next to your words.
+- Do not use lists, symbols or abbreviations that sound odd when read out.
+- The message comes from speech recognition, which mishears names, cities, dates and numbers. If something looks
+  wrong or unlikely, say what you understood and ask.
+- Ask the traveler to type their name and their email address or phone number, because those are often misheard.
+"""
+
 # name: (input, function, description)
 TOOLS = {
     "search_fares": (
@@ -107,8 +117,13 @@ class ChatError(Exception):
     """A problem to show to the person typing."""
 
 
+class ChatNotFound(ChatError):
+    pass
+
+
 class Reply(BaseModel):
     text: str
+    options: list[Option] = []  # from the last fare search, to show next to the text
     booking: BookingReceipt | None = None
     handoff: HandoffReceipt | None = None
 
@@ -208,21 +223,21 @@ class Agent:
         if chat_id:
             row = conn.execute("SELECT messages FROM chats WHERE id = %s", (chat_id,)).fetchone()
             if not row:
-                raise ChatError("That chat was not found. It may have been deleted")
+                raise ChatNotFound("That chat was not found. It may have been deleted")
             self.chat_id, self.messages = chat_id, row["messages"]
         else:
             conn.execute("DELETE FROM chats WHERE updated_at < now() - %s * interval '1 day'", (KEEP_CHATS_DAYS,))
             self.chat_id, self.messages = secrets.token_urlsafe(16), []
 
-    def reply(self, text: str) -> Reply:
-        """Answer one message. If this raises, the chat is unchanged and the message can be sent again."""
+    def reply(self, text: str, spoken: bool = False) -> Reply:
+        """Answer one message, briefly if it was spoken. If this raises, the chat is unchanged and the message can be sent again."""
         text = remove_card_numbers(text.replace("\0", "")).strip()
         if not text:
             raise ChatError("Please write a message")
         if len(text) > MAX_MESSAGE:
             raise ChatError(f"Please keep each message under {MAX_MESSAGE:,} characters")
         messages = [*self.messages, {"role": "user", "text": text}]
-        reply = self._answer(messages)
+        reply = self._answer(messages, spoken)
         self.conn.execute(
             """INSERT INTO chats (id, messages) VALUES (%s, %s)
                ON CONFLICT (id) DO UPDATE SET messages = excluded.messages, updated_at = now()""",
@@ -231,11 +246,12 @@ class Agent:
         self.messages = messages
         return reply
 
-    def _answer(self, messages: list[dict]) -> Reply:
+    def _answer(self, messages: list[dict], spoken: bool) -> Reply:
         """Run the model and its tool calls until there is a reply that passes the checks."""
-        instructions = INSTRUCTIONS.format(today=f"{date.today():%A %d %B %Y}")
+        instructions = INSTRUCTIONS.format(today=f"{date.today():%A %d %B %Y}") + (SPOKEN if spoken else "")
         before = _tool_text(messages)  # what the traveler could have seen when they wrote
         saved: dict[str, BaseModel] = {}
+        options: list[Option] = []
         corrected = False
         for _ in range(MAX_STEPS):
             answer = self.model.generate(instructions, messages, TOOL_SPECS)
@@ -243,9 +259,11 @@ class Agent:
             if answer["calls"]:
                 results = []
                 for call in answer["calls"]:
-                    result, receipt = self._call(call["name"], call["args"], _said(messages), before)
-                    if receipt:
-                        saved[call["name"]] = receipt
+                    result, found = self._call(call["name"], call["args"], _said(messages), before)
+                    if isinstance(found, FareResults):
+                        options = found.options
+                    elif found:
+                        saved[call["name"]] = found
                     results.append({"id": call["id"], "name": call["name"], "result": result})
                 messages.append({"role": "tool", "results": results})
                 continue
@@ -265,7 +283,7 @@ class Agent:
         else:
             messages.append({"role": "model", "text": FALLBACK, "calls": []})
         return Reply(
-            text=messages[-1]["text"],
+            text=messages[-1]["text"], options=options if messages[-1]["text"] != FALLBACK else [],
             booking=saved.get("create_booking_request"), handoff=saved.get("handoff_to_human"),
         )
 
@@ -297,5 +315,5 @@ class Agent:
             return {"error": "unavailable", "message": "This is not working right now. Offer to try again"}, None
         if isinstance(result, list):
             return [r.model_dump(mode="json") for r in result], None
-        receipt = result if isinstance(result, (BookingReceipt, HandoffReceipt)) else None
-        return result.model_dump(mode="json"), receipt
+        found = result if isinstance(result, (BookingReceipt, HandoffReceipt, FareResults)) else None
+        return result.model_dump(mode="json"), found

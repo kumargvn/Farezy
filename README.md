@@ -14,7 +14,7 @@ You need Python 3.11 or later and Docker.
 ```sh
 docker compose up -d
 python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
-pip install -e . pytest
+pip install -e . pytest httpx
 cp .env.example .env                                 # Windows: copy .env.example .env
 
 farezy setup
@@ -37,6 +37,27 @@ If the free limit is reached, the chat asks you to wait. Your conversation is ke
 
 To use another Gemini model, change `FAREZY_MODEL` in `.env`. To add another AI provider, add a class to `src/farezy/llm.py`.
 
+### Talk to it in the browser
+
+```sh
+python web/build.py dist --api .
+farezy serve --web dist
+```
+
+Open http://localhost:8000 in Chrome, Edge or Safari and choose **Talk to Farezy**. Pick English, Hindi or Telugu, tap the microphone once and speak. Farezy answers aloud, shows the fares and listens again until you stop. You can also type.
+
+Speech uses the browser's own features, which are free and need no key. The browser may send your voice to its maker's speech service. What works depends on the browser:
+
+| | Listens | Speaks Hindi | Speaks Telugu |
+|---|---|---|---|
+| Chrome on Android | Yes | Yes | Yes |
+| Safari on iPhone and Mac | Yes | Yes | Yes |
+| Edge on a computer | Yes, if its speech service is reachable | Yes | Yes |
+| Chrome on Windows | Yes | Yes | No, it answers in writing |
+| Firefox | No, type instead | If the device has a voice | If the device has a voice |
+
+This table comes from published browser and voice lists, not from tests on each device. To use another speech service, replace `web/speech.js`.
+
 From Python, `Agent(conn, load_model(), chat_id).reply(text)` answers one message. Chats are stored in the database, so any server can continue one.
 
 ## What the agent cannot do
@@ -48,6 +69,8 @@ These rules are checked in code, not only in the instructions to the AI:
 - **Booking requests** need an option found before the traveler's latest message, and a contact the traveler typed. Nothing is ever confirmed or ticketed.
 
 Asking for a clear "yes" before sending a request, staying on topic and replying in the traveler's language depend on the AI following its instructions.
+
+**Message limits** apply to the web chat: 20 a minute and 150 a day for each network address, and 500 a day for everyone together. They are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
 
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
 
@@ -64,7 +87,18 @@ python web/build.py dist
 python -m http.server --directory dist
 ```
 
-Netlify builds it from `netlify.toml`. Netlify does not run Python servers, so the agent will need another host, which this page can call. Fares cover 330 days from the last build.
+Netlify builds it from `netlify.toml`. Netlify does not run Python servers, so the chat runs on another host, described below. The page shows the chat only when it is built with `--api` and that server's address. `connect-src 'self' <address>` must then be added to the policy in `netlify.toml`. Fares cover 330 days from the last build.
+
+## Put the chat online for free
+
+`render.yaml` describes the server for [Render](https://render.com/docs/free), and [Neon](https://neon.com/pricing) can hold the database. Both have free plans.
+
+1. In Neon, create a project and copy its connection string with **connection pooling off**.
+2. Open [Render's deploy page for this repository](https://render.com/deploy?repo=https://github.com/kumargvn/farezy), and paste the connection string as `DATABASE_URL` and your Gemini key as `GEMINI_API_KEY`.
+
+The first start loads the sample fares, and they are refreshed when they are over a month old. Render's free servers sleep after 15 minutes without visitors, and the next visitor waits about a minute.
+
+`FAREZY_IP_HEADER` names the header with the visitor's address. On another host, set it only if that host always overwrites the header, or visitors can fake it to avoid the limit.
 
 ## Tools
 

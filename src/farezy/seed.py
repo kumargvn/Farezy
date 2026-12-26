@@ -90,6 +90,15 @@ def load_airports_and_faq(conn: psycopg.Connection) -> None:
         )
 
 
+def seed_if_needed(conn: psycopg.Connection) -> int:
+    """Create the tables, and load the sample fares if there are none or they are over a month old."""
+    create_tables(conn)
+    last = conn.execute("SELECT max(depart_date) AS day FROM fares WHERE is_sample").fetchone()["day"]
+    if last and last >= date.today() + timedelta(days=DAYS - 31):
+        return 0
+    return seed(conn)
+
+
 def seed(conn: psycopg.Connection, start: date | None = None, days: int = DAYS) -> int:
     """Replace the sample data and return the number of fares. Booking requests are kept."""
     with conn.transaction(), conn.cursor() as cur:
