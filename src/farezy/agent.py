@@ -58,7 +58,10 @@ Finding fares
   and saving. Do not read out long lists.
 - If they have a budget, say plainly which options fit it.
 - Say that fares can change and are not guaranteed until the ticket is issued. If is_sample is true, also
-  say these are sample fares, not real ones.
+  say these are test prices, not real ones, even when the airline is real.
+- If converted_from is set, call the price approximate, because it was converted from another currency.
+- If coverage is set, only part of the request was searched. Always say so, such as "the cheapest of the 8 days I
+  checked", and offer to check more. Never call a price the cheapest of the month, or of all dates or airports.
 - Every airline, time, price and rule you give must come from a tool result in this chat. Do not add,
   subtract, multiply or convert amounts. For a total, search again with the right number of passengers.
 
@@ -153,7 +156,7 @@ TOOL_SPECS = [
 
 # 13,500 or 1,12,000 or 13.500,00 or 13500.00, in any script's digits.
 _AMOUNT = re.compile(
-    r"(?P<currency>(?:₹|\bINR|\bRs\.?)\s*)?"
+    r"(?P<currency>(?:₹|\$|\bINR|\bUSD|\bRs\.?)\s*)?"
     r"(?P<number>(?<!\d)\d{1,3}(?:[.,٬\u00a0\u202f]\d{2,3})*[.,٬\u00a0\u202f]\d{3}(?:[.,٫]\d{1,2})?(?!\d)|\d+(?:[.٫]\d{1,2}(?!\d))?)",
     re.IGNORECASE,
 )
@@ -208,6 +211,20 @@ def find_problem(text: str, messages: list[dict]) -> str | None:
     if unknown:
         return f"No tool returned these amounts: {', '.join(f'{n.normalize():f}' for n in sorted(unknown))}."
     return None
+
+
+def _quoted(results: str, itinerary_id: str) -> Decimal | None:
+    """The latest price per person that the tools gave for this itinerary, or None if they never did."""
+    price = None
+
+    def look(item: dict) -> dict:
+        nonlocal price
+        if item.get("itinerary_id") == itinerary_id and "price_per_person" in item:
+            price = Decimal(str(item["price_per_person"]))
+        return item
+
+    json.loads(results, object_hook=look)
+    return price
 
 
 def _gave_contact(contact: str, said: str) -> bool:
@@ -306,21 +323,25 @@ class Agent:
                     raise tools.ToolError("contact_needed", (
                         "Not sent. Ask for an email address or phone number, so a human can reply. "
                         "Call this again without one only if the traveler refuses"))
+            extra = {}
             if isinstance(query, BookingRequest):
                 # The option and contact must be older than the latest message, so there was a chance to agree to both.
-                shown = json.dumps(query.itinerary_id) in _tool_text(earlier)
-                if not shown or not _gave_contact(contact, _said(earlier)):
+                extra["quoted"] = _quoted(_tool_text(earlier), query.itinerary_id)
+                if extra["quoted"] is None or not _gave_contact(contact, _said(earlier)):
                     raise tools.ToolError("not_agreed_yet", (
                         "Not sent. Repeat the option, total price, passengers, name and contact to the traveler, "
                         "and ask if you should send the request"))
             try:
-                result = function(self.conn, query)
+                result = function(self.conn, query, **extra)
             except psycopg.OperationalError:
                 if self.conn.broken:
                     raise
-                result = function(self.conn, query)  # a timeout, which saved nothing
+                result = function(self.conn, query, **extra)  # a timeout, which saved nothing
         except tools.ToolError as error:
-            return {"error": error.code, "message": str(error), "suggestions": error.suggestions}, None
+            problem = {"error": error.code, "message": str(error), "suggestions": error.suggestions}
+            if error.option:
+                problem["option"] = error.option.model_dump(mode="json")
+            return problem, None
         except ValidationError as error:
             return {"error": "invalid_input", "problems": [
                 {"field": ".".join(map(str, e["loc"])), "problem": e["msg"]} for e in error.errors()]}, None

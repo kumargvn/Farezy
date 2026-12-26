@@ -8,6 +8,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 FARE_NOTICE = "Fares can change and are not guaranteed until the ticket is issued."
+TEST_NOTICE = "These are test prices, not real ones, even where the airline is real. " + FARE_NOTICE
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
@@ -144,12 +145,14 @@ class Flight(BaseModel):
     stops: int
     airline: str
     flight_number: str
-    price: Decimal = Field(description="Per person")
-    cabin_bag_kg: int
-    checked_bag_kg: int = Field(description="0 means not included")
+    price: Decimal | None = Field(description="Per person. Null if only the whole trip has a price")
+    cabin_bag_kg: int | None = Field(description="Null means not known")
+    checked_bag_kg: int | None = Field(description="0 means not included. Null means see checked_bags")
+    checked_bags: int | None = Field(None, description="Number of bags included, when their weight is not known")
     checked_bag_fee: Decimal | None
-    change_fee: Decimal | None = Field(description="Null means changes are not allowed")
-    refundable: bool
+    change_fee: Decimal | None = Field(description="Null means see changes_allowed and trade_offs")
+    changes_allowed: bool | None = Field(description="Null means not known")
+    refundable: bool | None = Field(description="Null means not known. A fee may apply")
 
 
 class Option(BaseModel):
@@ -159,7 +162,8 @@ class Option(BaseModel):
     price_per_person: Decimal
     total_price: Decimal
     currency: str
-    is_sample: bool
+    is_sample: bool = Field(description="True means the price is not real")
+    converted_from: str | None = Field(None, description="The supplier's total price, if converted to this currency")
     saving: Decimal = Field(Decimal(0), description="Total saved against the cheapest exact match")
     trade_offs: list[str] = []
 
@@ -169,6 +173,7 @@ class FareResults(BaseModel):
     exact_match: Option | None = Field(description="Cheapest on the airports and dates asked for")
     fastest: Option | None
     closest_dates: list[date] = Field([], description="When nothing matched, nearest departure dates with fares")
+    coverage: str | None = Field(None, description="What was searched, when it was not everything asked for")
     notice: str = FARE_NOTICE
 
 
@@ -183,7 +188,8 @@ class DateResults(BaseModel):
     dates: list[DatePrice] = Field(description="Cheapest first")
     typical_price: Decimal | None = Field(description="Median of the daily lowest prices that month")
     currency: str | None
-    is_sample: bool
+    is_sample: bool = Field(description="True means the prices are not real")
+    coverage: str | None = Field(None, description="What was searched, when it was not the whole month")
     notice: str = FARE_NOTICE
 
 
