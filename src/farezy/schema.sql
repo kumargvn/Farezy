@@ -89,3 +89,13 @@ CREATE TABLE IF NOT EXISTS chats (
     messages   jsonb NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Chat messages sent in each period, to limit each visitor. The visitor is a
+-- network address, so rows are deleted a day after the period starts.
+CREATE TABLE IF NOT EXISTS message_counts (
+    visitor text NOT NULL,
+    period  text NOT NULL,
+    started timestamptz NOT NULL,
+    count   integer NOT NULL,
+    PRIMARY KEY (visitor, period, started)
+);
