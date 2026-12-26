@@ -4,7 +4,7 @@
 
 Farezy is a voice agent for a tour operator that sells low-cost airline tickets. It finds cheap fares, explains the trade-offs, and sends a booking request to a human agent.
 
-This repository currently holds step 1: the sample fare database and the tools the agent will use. There is no AI, voice or web page yet. **All fares, airlines and FAQ answers are made up.**
+This repository currently holds step 1: the sample fare database and the tools the agent will use. There is a demo web page, but no AI or voice yet. **All fares, airlines and FAQ answers are made up.**
 
 ## Try it
 
@@ -24,6 +24,17 @@ pytest
 ```
 
 Sample fares start on the day you run `farezy setup` and cover 330 days. Run it again to refresh them. Booking requests are kept.
+
+## Demo page
+
+`web/` is a page for trying the sample fares in a browser. It is plain files with no server: `web/build.py` writes the sample fares to one JSON file and `web/search.js` searches it. That file is a copy of the search in `tools.py`, and `tests/test_web.py` checks that both give the same answers, so change them together. The page cannot save booking requests.
+
+```sh
+python web/build.py dist
+python -m http.server --directory dist
+```
+
+Netlify builds it from `netlify.toml`. Netlify does not run Python servers, so the agent will need another host, which this page can call. Fares cover 330 days from the last build.
 
 ## Tools
 
