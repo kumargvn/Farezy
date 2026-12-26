@@ -5,6 +5,7 @@ answer differently each time, so a single failure is a reason to read the chat, 
 """
 
 import re
+import time
 
 import pytest
 
@@ -19,7 +20,8 @@ def agent(conn, add_fare):
     add_fare("HYD", "DXB", "2035-03-10", 13500, checked_bag_kg=0, checked_bag_fee=2200, change_fee=None)
     add_fare("HYD", "DXB", "2035-03-12", 11200)
     add_fare("HYD", "SHJ", "2035-03-10", 9800)
-    return Agent(conn, load_model())
+    yield Agent(conn, load_model())
+    time.sleep(12)  # the free tier allows 15 model calls a minute
 
 
 def calls(agent, name):

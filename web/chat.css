@@ -34,6 +34,7 @@
 .fare-leg strong { font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
 .fare-price { display: flex; flex-direction: column; justify-content: center; text-align: center; padding: .75rem .9rem; max-width: 9rem; background: var(--teal); color: #fff; font-size: .9375rem; line-height: 1.3; }
 .fare-price b { font-size: 1.35rem; }
+.fare-test { margin-top: .35rem; padding-top: .35rem; border-top: 1px solid currentcolor; font-weight: 600; }
 .fare:first-child .fare-price { background: var(--marigold); color: var(--deep); }
 
 .chat-foot { flex: none; padding: .9rem 1rem calc(.9rem + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line); }

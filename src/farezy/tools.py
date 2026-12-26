@@ -4,17 +4,20 @@ Every price comes from the database. Nothing here confirms or tickets a booking.
 """
 
 import math
+import re
 import secrets
 from calendar import monthrange
 from datetime import date, timedelta
+from decimal import Decimal
 from difflib import get_close_matches
 
 import psycopg
 from psycopg.types.json import Jsonb
 
+from . import duffel
 from .models import (
-    BookingReceipt, BookingRequest, CheapestDates, DatePrice, DateResults, FareResults,
-    FareSearch, Flight, Handoff, HandoffReceipt, NearbyAirport, Option, PolicyAnswer,
+    FARE_NOTICE, TEST_NOTICE, BookingReceipt, BookingRequest, CheapestDates, DatePrice, DateResults,
+    FareResults, FareSearch, Flight, Handoff, HandoffReceipt, NearbyAirport, Option, PolicyAnswer,
 )
 
 NEARBY_KM = 300
@@ -30,6 +33,7 @@ class ToolError(Exception):
         super().__init__(message)
         self.code = code
         self.suggestions = suggestions or []
+        self.option: Option | None = None  # the option at its new price, if the price changed
 
 
 # --- Airports -----------------------------------------------------------------
@@ -98,6 +102,8 @@ ROUND_TRIP = """fares o JOIN fares r
 def _to_option(row: dict, passengers: int) -> Option:
     legs = [leg for leg in (row["o"], row["r"]) if leg]
     each = row["price"]
+    for leg in legs:
+        leg["changes_allowed"] = leg["change_fee"] is not None
     return Option(
         itinerary_id="_".join(leg["id"] for leg in legs),
         outbound=Flight(**legs[0]),
@@ -165,12 +171,12 @@ def _trade_offs(option: Option, q: FareSearch, distances: dict[str, int]) -> lis
             continue
         if leg.stops:
             notes.append(f"{label}: {leg.stops} stop{'s' if leg.stops > 1 else ''}")
-        if not leg.checked_bag_kg:
+        if not (leg.checked_bag_kg or leg.checked_bags):
             extra = f", {option.currency} {leg.checked_bag_fee:.0f} per person to add" if leg.checked_bag_fee else ""
             notes.append(f"{label}: no checked bag included{extra}")
-        if leg.change_fee is None:
+        if leg.changes_allowed is False:
             notes.append(f"{label}: changes not allowed")
-        if not leg.refundable:
+        if leg.refundable is False:
             notes.append(f"{label}: not refundable")
     return notes
 
@@ -193,7 +199,6 @@ def search_fares(conn: psycopg.Connection, q: FareSearch) -> FareResults:
     _check_not_past(q.depart_date)
     origins, destinations = _route(conn, q.origin, q.destination)
     from_codes, to_codes = [a["iata"] for a in origins], [a["iata"] for a in destinations]
-    exact = _find(conn, q, from_codes, to_codes, 0, "price", 1)
 
     distances: dict[str, int] = {}
     if q.include_nearby:
@@ -206,12 +211,13 @@ def search_fares(conn: psycopg.Connection, q: FareSearch) -> FareResults:
         from_codes, to_codes = from_codes + list(near_from), to_codes + list(near_to)
         distances = near_from | near_to
 
+    if duffel.enabled():
+        return _search_duffel(q, from_codes, to_codes, distances)
+    asked = [[c for c in codes if c not in distances] for codes in (from_codes, to_codes)]
+    exact = _find(conn, q, *asked, 0, "price", 1)
     options = _find(conn, q, from_codes, to_codes, q.flex_days, "price", MAX_OPTIONS)
     fastest = _find(conn, q, from_codes, to_codes, q.flex_days, "time", 1)
-    for option in (*options, *exact, *fastest):
-        option.trade_offs = _trade_offs(option, q, distances)
-        if exact:
-            option.saving = max(exact[0].total_price - option.total_price, 0)
+    _explain([*options, *exact, *fastest], exact[0] if exact else None, q, distances)
 
     closest = []
     if not options:
@@ -228,12 +234,86 @@ def search_fares(conn: psycopg.Connection, q: FareSearch) -> FareResults:
     )
 
 
+def _explain(options: list[Option], exact: Option | None, q: FareSearch, distances: dict[str, int]) -> None:
+    """Add the trade-offs, and the saving against the cheapest exact match."""
+    for option in {id(o): o for o in options}.values():
+        option.trade_offs = _trade_offs(option, q, distances) + option.trade_offs
+        if exact:
+            option.saving = max(exact.total_price - option.total_price, Decimal(0))
+
+
+def _duffel(function, *args):
+    """Call Duffel, turning a failure into something the agent can explain."""
+    try:
+        return function(*args)
+    except duffel.SupplierError:
+        raise ToolError("fare_search_unavailable", "The fare search is not answering. Offer to try again") from None
+
+
+def _search_duffel(q: FareSearch, origins: list[str], destinations: list[str], distances: dict[str, int]) -> FareResults:
+    """Search the exact request first, then nearby airports and the closest dates, up to a limit."""
+    trips: dict[duffel.Trip, tuple] = {}
+    for origin in origins:
+        for destination in destinations:
+            for shift in range(-q.flex_days, q.flex_days + 1):
+                move = timedelta(days=shift)
+                trip = duffel.Trip(origin, destination, q.depart_date + move, q.return_date and q.return_date + move)
+                if trip.depart_date < date.today():
+                    continue
+                near = (origin in distances) + (destination in distances)
+                trips[trip] = (near + bool(shift), abs(shift))  # (0, 0) is what the traveler asked for
+    ordered = sorted(trips, key=trips.get)
+    found = _duffel(duffel.search, ordered, q.passengers, q.max_stops)
+    everything = [option for options in found.values() for option in options]
+    options = duffel.best_of_each(everything)[:MAX_OPTIONS]
+    exact = min((o for trip, os in found.items() if trips[trip] == (0, 0) for o in os), key=duffel.by_price, default=None)
+    fastest = min(everything, key=duffel.by_time, default=None)
+    _explain([o for o in (*options, exact, fastest) if o], exact, q, distances)
+
+    coverage = []
+    if len(found) < len(trips):
+        coverage.append(f"Only {len(found)} of {len(trips)} combinations of dates and airports were searched: " + ", ".join(
+            f"{t.origin} to {t.destination} on {t.depart_date}" + (f", back {t.return_date}" if t.return_date else "")
+            for t in found) + ".")
+    if q.return_date and q.flex_days:
+        coverage.append("Both dates were moved together, so the length of the trip stays the same.")
+    return FareResults(
+        options=options, exact_match=exact, fastest=fastest, coverage=" ".join(coverage) or None, notice=TEST_NOTICE)
+
+
+def _dates_duffel(q: CheapestDates, origin: str, destination: str, first: date, last: date) -> DateResults:
+    """Search days spread evenly over the month, because one search for each day would be too many."""
+    first = max(first, date.today())
+    days = (last - first).days + 1
+    count = min(days, duffel.MAX_SEARCHES)
+    trips = []
+    for n in range(count):
+        day = first + timedelta(days=(n * (days - 1) // (count - 1)) if count > 1 else 0)
+        trips.append(duffel.Trip(origin, destination, day, day + timedelta(days=q.trip_nights) if q.trip_nights else None))
+    found = _duffel(duffel.search, trips, 1, q.max_stops)
+    best = {trip: min(options, key=duffel.by_price) for trip, options in found.items() if options}
+    coverage = None
+    if len(found) < days:
+        coverage = (f"Only {len(found)} of {days} days were searched, from {origin} to {destination}: {', '.join(str(t.depart_date) for t in found)}. "
+                    "Other days may be cheaper. search_fares with flex_days checks the days around one of them.")
+    return DateResults(
+        dates=[
+            DatePrice(depart_date=t.depart_date, return_date=t.return_date, price_per_person=o.price_per_person,
+                      itinerary_id=o.itinerary_id)
+            for t, o in sorted(best.items(), key=lambda item: (item[1].price_per_person, item[0].depart_date))[:5]],
+        typical_price=None, currency=next((o.currency for o in best.values()), None),
+        is_sample=True, coverage=coverage, notice=TEST_NOTICE,
+    )
+
+
 def cheapest_dates(conn: psycopg.Connection, q: CheapestDates) -> DateResults:
     """Find the 5 cheapest departure days in a month."""
     first = date.fromisoformat(q.month + "-01")
     last = first.replace(day=monthrange(first.year, first.month)[1])
     _check_not_past(last)
     origins, destinations = _route(conn, q.origin, q.destination)
+    if duffel.enabled():
+        return _dates_duffel(q, origins[0]["iata"], destinations[0]["iata"], first, last)
     if q.trip_nights:
         tables = ROUND_TRIP + " AND r.depart_date = o.depart_date + %(nights)s::int"
         columns = "o.price + r.price AS price, r.depart_date AS return_date, o.id || '_' || r.id AS itinerary_id"
@@ -243,7 +323,7 @@ def cheapest_dates(conn: psycopg.Connection, q: CheapestDates) -> DateResults:
         stops = "AND (%(stops)s::int IS NULL OR o.stops <= %(stops)s)"
     days = conn.execute(
         f"""WITH daily AS (
-              SELECT DISTINCT ON (o.depart_date) o.depart_date, o.currency, {columns}
+              SELECT DISTINCT ON (o.depart_date) o.depart_date, o.currency, o.is_sample, {columns}
               FROM {tables}
               WHERE o.origin = ANY(%(origins)s) AND o.destination = ANY(%(destinations)s)
                 AND o.depart_date BETWEEN %(first)s AND %(last)s AND o.depart_at > now() {stops}
@@ -260,11 +340,18 @@ def cheapest_dates(conn: psycopg.Connection, q: CheapestDates) -> DateResults:
             k: d[k] for k in ("depart_date", "return_date", "itinerary_id")}) for d in days],
         typical_price=days[0]["typical"] if days else None,
         currency=days[0]["currency"] if days else None,
+        is_sample=any(d["is_sample"] for d in days),
     )
 
 
 def get_itinerary(conn: psycopg.Connection, itinerary_id: str, passengers: int = 1) -> Option:
     """Look up an itinerary again at its current price."""
+    if itinerary_id.startswith("off_") and duffel.enabled():
+        if not re.fullmatch(r"off_\w+", itinerary_id, re.ASCII) or not (found := _duffel(duffel.get_option, itinerary_id)):
+            raise ToolError("itinerary_unavailable", "That option is no longer available. Please search again")
+        if found[1] != passengers:
+            raise ToolError("other_passengers", f"That price is for {found[1]}. Search again for {passengers}")
+        return found[0]
     ids = itinerary_id.split("_")
     row = None
     if len(ids) == 1:
@@ -301,9 +388,18 @@ def _reference(prefix: str) -> str:
     return prefix + "".join(secrets.choice("ACDEFGHJKMNPQRTUVWXY34679") for _ in range(7))
 
 
-def create_booking_request(conn: psycopg.Connection, q: BookingRequest) -> BookingReceipt:
-    """Save a request for a human agent to finalize. Repeating the call updates the open request."""
+def create_booking_request(
+    conn: psycopg.Connection, q: BookingRequest, quoted: Decimal | None = None,
+) -> BookingReceipt:
+    """Save a request for a human agent to finalize. Repeating the call updates the open request.
+
+    quoted is the price per person that the traveler saw. If it has gone up, nothing is saved.
+    """
     option = get_itinerary(conn, q.itinerary_id, q.passengers)
+    if quoted is not None and option.price_per_person > quoted:
+        error = ToolError("price_changed", "The price has gone up. Tell the traveler the new total and ask if they still agree")
+        error.option = option
+        raise error
     row = conn.execute(
         """INSERT INTO booking_requests (reference, name, contact, language, passengers,
                itinerary_id, itinerary, total_price, currency, notes)
@@ -316,7 +412,10 @@ def create_booking_request(conn: psycopg.Connection, q: BookingRequest) -> Booki
         (_reference("FZ"), q.name, q.contact, q.language, q.passengers, q.itinerary_id,
          Jsonb(option.model_dump(mode="json")), option.total_price, option.currency, q.notes),
     ).fetchone()
-    return BookingReceipt(reference=row["reference"], itinerary=option)
+    notice = "This is a request, not a confirmed booking. "
+    return BookingReceipt(
+        reference=row["reference"], itinerary=option,
+        notice=notice + (TEST_NOTICE if option.itinerary_id.startswith("off_") else FARE_NOTICE))
 
 
 def handoff_to_human(conn: psycopg.Connection, q: Handoff) -> HandoffReceipt:

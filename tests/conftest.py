@@ -12,6 +12,13 @@ from farezy.seed import FARE_COLUMNS, create_tables, load_airports_and_faq
 load_dotenv(find_dotenv(usecwd=True))
 
 
+@pytest.fixture(autouse=True)
+def sample_fares(request, monkeypatch):
+    """Use the sample fares, even on a computer whose .env has a Duffel token."""
+    if "live" not in request.keywords or request.module.__name__ == "test_live":
+        monkeypatch.delenv("DUFFEL_TOKEN", raising=False)
+
+
 @pytest.fixture(scope="session")
 def database():
     schema = f"test_{secrets.token_hex(6)}"

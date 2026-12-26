@@ -16,7 +16,9 @@ from .seed import seed, seed_if_needed
 
 def show(option: Option) -> None:
     print(f"\n{option.currency} {option.total_price:,.0f} total"
-          + (f"  (saves {option.saving:,.0f})" if option.saving else ""))
+          + (f"  (saves {option.saving:,.0f})" if option.saving else "")
+          + ("  TEST PRICE, NOT REAL" if option.is_sample else "")
+          + (f"  converted from {option.converted_from}" if option.converted_from else ""))
     for leg in filter(None, (option.outbound, option.inbound)):
         print(f"  {leg.origin} {leg.departs:%a %d %b %Y %H:%M} to {leg.destination} {leg.arrives:%a %d %b %H:%M}, "
               f"{leg.duration_minutes // 60}h{leg.duration_minutes % 60:02}, {leg.airline}")
@@ -29,7 +31,7 @@ def chat(conn, chat_id: str | None) -> None:
     agent = Agent(conn, load_model(), chat_id)
     print("Farezy: Hello! I'm Farezy, an AI assistant for low-cost flights. Where would you like to go?")
     print("Write in any language. Never type card details. Type 'exit' to stop.")
-    print("These are sample fares, not real ones.")
+    print("Prices are not real, even where the airline is.")
     while True:
         try:
             text = input("\nYou: ").strip()
@@ -98,13 +100,17 @@ def main() -> None:
                     show(option)
                 if not result.options:
                     print("No fares found. Closest dates:", ", ".join(map(str, result.closest_dates)) or "none")
-                print(f"\n{result.notice}")
+                print("\n" + " ".join(filter(None, (result.coverage, result.notice))))
             elif command == "dates":
                 result = tools.cheapest_dates(conn, CheapestDates(**args))
                 for d in result.dates:
                     back = f" to {d.return_date}" if d.return_date else ""
                     print(f"{d.depart_date}{back}  {result.currency} {d.price_per_person:,.0f}")
-                print(f"Typical price: {result.typical_price}" if result.dates else "No fares that month")
+                if not result.dates:
+                    print("No fares found that month")
+                elif result.typical_price:
+                    print(f"Typical price: {result.typical_price}")
+                print(" ".join(filter(None, (result.coverage, result.notice))))
             elif command == "nearby":
                 for a in tools.nearby_airports(conn, args["city"]):
                     print(f"{a.iata}  {a.city}, {a.distance_km} km")

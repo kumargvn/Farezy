@@ -2,7 +2,7 @@
 
 The instructions tell the model how to behave. The rules that matter most are also
 enforced here in code: card numbers never reach the model, amounts must come from a
-tool, and a booking request needs an option the traveler has seen and a contact they typed.
+tool, and a booking request needs an option and a contact from before the traveler's latest message.
 """
 
 import json
@@ -39,32 +39,36 @@ You help travelers find cheap flights, understand the trade-offs and send a book
 
 Language
 - Reply in the language and script of the traveler's latest message. If they write Telugu or Hindi in
-  English letters, do the same.
+  English letters, do the same. Answer plain English in English, even when the cities are in India.
 - Call tools with English city names or airport codes. Translate policy questions to English first, and
   translate the answer back.
 - Write amounts in full digits with the currency, such as INR 13,500. Never write them in words, lakhs or "k".
 
 Finding fares
 - You need the origin, the destination and a departure date or month. Use what the traveler has already
-  said and ask only for what is missing, one short question at a time.
-- Assume one adult and one way if they do not say, and mention that you assumed it. Work out dates such as
-  "next Friday" yourself and state the full date. Ask if a date could mean two things.
+  said and ask only for what is missing, one short question at a time. Never choose a date or month for them:
+  if they gave none, ask before you call any tool.
+- If they do not say, assume one adult and one way, with no return, and mention that you assumed it. Work out dates such as
+  "this weekend" yourself and state the full date. Ask if a date could mean two things.
 - For a month or "any time", use cheapest_dates. For given dates, use search_fares. If the traveler is
   flexible, or wants the lowest price, set flex_days and include_nearby. Otherwise search their exact
   request and offer to check other dates or nearby airports.
 - Show the best 2 or 3 options, cheapest first. For each give the total price, dates and times, stops,
-  duration and checked bag. Then say in one sentence what the traveler gives up or gains, using trade_offs
+  duration in hours and minutes, and checked bag. Then say in one sentence what the traveler gives up or gains, using trade_offs
   and saving. Do not read out long lists.
 - If they have a budget, say plainly which options fit it.
 - Say that fares can change and are not guaranteed until the ticket is issued. If is_sample is true, also
-  say these are sample fares, not real ones.
+  say these are test prices, not real ones, even when the airline is real.
+- If converted_from is set, call the price approximate, because it was converted from another currency.
+- If coverage is set, only part of the request was searched. Always say so, such as "the cheapest of the 8 days I
+  checked", and offer to check more. Never call a price the cheapest of the month, or of all dates or airports.
 - Every airline, time, price and rule you give must come from a tool result in this chat. Do not add,
   subtract, multiply or convert amounts. For a total, search again with the right number of passengers.
 
 Booking requests
 - When the traveler picks an option, ask for their name and an email address or phone number.
 - Then repeat the option, total price, passengers, name and contact, and ask if you should send the request.
-  Call create_booking_request only after they agree.
+  Call create_booking_request only after they agree. Choosing an option and giving a name is not agreeing yet.
 - Afterwards give the reference. Say it is a request, not a confirmed booking, and that a human agent will
   check the fare and contact them. You cannot confirm, ticket, hold or pay for anything.
 
@@ -72,7 +76,7 @@ Limits
 - Never ask for card, bank, passport or one-time codes. If a number was removed, say that card details are
   never needed here and that a human agent explains payment later.
 - For policy questions use get_policy_answer. If it finds nothing, say you do not know and offer a human.
-- Use handoff_to_human for groups of 10 or more, changes to an existing ticket, complaints, special help, or
+- Always use handoff_to_human for groups of 10 or more, changes to an existing ticket, complaints, special help, or
   when the traveler asks for a person. Ask for a contact first, unless they refuse.
 - If a request has nothing to do with flights or this service, say briefly that you can only help with
   flights.
@@ -151,7 +155,7 @@ TOOL_SPECS = [
 
 # 13,500 or 1,12,000 or 13.500,00 or 13500.00, in any script's digits.
 _AMOUNT = re.compile(
-    r"(?P<currency>(?:₹|\bINR|\bRs\.?)\s*)?"
+    r"(?P<currency>(?:₹|\$|\bINR|\bUSD|\bRs\.?)\s*)?"
     r"(?P<number>(?<!\d)\d{1,3}(?:[.,٬\u00a0\u202f]\d{2,3})*[.,٬\u00a0\u202f]\d{3}(?:[.,٫]\d{1,2})?(?!\d)|\d+(?:[.٫]\d{1,2}(?!\d))?)",
     re.IGNORECASE,
 )
@@ -204,12 +208,23 @@ def find_problem(text: str, messages: list[dict]) -> str | None:
     return None
 
 
-def _check_contact(contact: str, said: str) -> None:
-    """The traveler must have typed the contact, so the model cannot make one up."""
+def _quoted(results: str, itinerary_id: str) -> Decimal | None:
+    """The latest price per person that the tools gave for this itinerary, or None if they never did."""
+    price = None
+
+    def look(item: dict) -> dict:
+        nonlocal price
+        if item.get("itinerary_id") == itinerary_id and "price_per_person" in item:
+            price = Decimal(str(item["price_per_person"]))
+        return item
+
+    json.loads(results, object_hook=look)
+    return price
+
+
+def _gave_contact(contact: str, said: str) -> bool:
     contact = clean_contact(contact)
-    found = contact in said.lower() if "@" in contact else _digits(contact)[-10:] in _digits(said)
-    if not found:
-        raise tools.ToolError("contact_not_given", "The traveler did not write this contact. Ask them for it")
+    return contact in said.lower() if "@" in contact else _digits(contact)[-10:] in _digits(said)
 
 
 # --- The conversation ---------------------------------------------------------------
@@ -249,7 +264,7 @@ class Agent:
     def _answer(self, messages: list[dict], spoken: bool) -> Reply:
         """Run the model and its tool calls until there is a reply that passes the checks."""
         instructions = INSTRUCTIONS.format(today=f"{date.today():%A %d %B %Y}") + (SPOKEN if spoken else "")
-        before = _tool_text(messages)  # what the traveler could have seen when they wrote
+        earlier = messages[:-1]  # what the traveler could have seen when they wrote
         saved: dict[str, BaseModel] = {}
         options: list[Option] = []
         corrected = False
@@ -259,7 +274,7 @@ class Agent:
             if answer["calls"]:
                 results = []
                 for call in answer["calls"]:
-                    result, found = self._call(call["name"], call["args"], _said(messages), before)
+                    result, found = self._call(call["name"], call["args"], messages, earlier)
                     if isinstance(found, FareResults):
                         options = found.options
                     elif found:
@@ -287,7 +302,7 @@ class Agent:
             booking=saved.get("create_booking_request"), handoff=saved.get("handoff_to_human"),
         )
 
-    def _call(self, name: str, args: dict, said: str, before: str) -> tuple[object, BaseModel | None]:
+    def _call(self, name: str, args: dict, messages: list[dict], earlier: list[dict]) -> tuple[object, BaseModel | None]:
         """Run one tool. Problems go back to the model as data so it can explain or fix them."""
         if name not in TOOLS:
             return {"error": "unknown_tool"}, None
@@ -295,18 +310,33 @@ class Agent:
         try:
             query: Input = model.model_validate(args)
             if contact := getattr(query, "contact", None):
-                _check_contact(contact, said)
-            if isinstance(query, BookingRequest) and json.dumps(query.itinerary_id) not in before:
-                raise tools.ToolError(
-                    "not_shown_yet", "Tell the traveler about this option and ask them to agree before requesting it")
+                # The model must not make up a contact.
+                if not _gave_contact(contact, _said(messages)):
+                    raise tools.ToolError("contact_not_given", "The traveler did not write this contact. Ask them for it")
+            if isinstance(query, Handoff) and not contact and not query.booking_reference:
+                if '"contact_needed"' not in _tool_text(earlier):
+                    raise tools.ToolError("contact_needed", (
+                        "Not sent. Ask for an email address or phone number, so a human can reply. "
+                        "Call this again without one only if the traveler refuses"))
+            extra = {}
+            if isinstance(query, BookingRequest):
+                # The option and contact must be older than the latest message, so there was a chance to agree to both.
+                extra["quoted"] = _quoted(_tool_text(earlier), query.itinerary_id)
+                if extra["quoted"] is None or not _gave_contact(contact, _said(earlier)):
+                    raise tools.ToolError("not_agreed_yet", (
+                        "Not sent. Repeat the option, total price, passengers, name and contact to the traveler, "
+                        "and ask if you should send the request"))
             try:
-                result = function(self.conn, query)
+                result = function(self.conn, query, **extra)
             except psycopg.OperationalError:
                 if self.conn.broken:
                     raise
-                result = function(self.conn, query)  # a timeout, which saved nothing
+                result = function(self.conn, query, **extra)  # a timeout, which saved nothing
         except tools.ToolError as error:
-            return {"error": error.code, "message": str(error), "suggestions": error.suggestions}, None
+            problem = {"error": error.code, "message": str(error), "suggestions": error.suggestions}
+            if error.option:
+                problem["option"] = error.option.model_dump(mode="json")
+            return problem, None
         except ValidationError as error:
             return {"error": "invalid_input", "problems": [
                 {"field": ".".join(map(str, e["loc"])), "problem": e["msg"]} for e in error.errors()]}, None
