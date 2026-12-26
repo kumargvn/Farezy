@@ -1,0 +1,23 @@
+[project]
+name = "farezy"
+version = "0.1.0"
+description = "Fare search and booking-request tools for the Farezy travel voice agent"
+requires-python = ">=3.11"
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.7",
+    "tzdata",
+]
+
+[project.scripts]
+farezy = "farezy.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

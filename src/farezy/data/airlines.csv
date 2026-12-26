@@ -1,0 +1,4 @@
+code,name,price_factor,stops,extra_minutes,cabin_bag_kg,checked_bag_kg,checked_bag_fee,change_fee,refundable
+DBU,Demo Budget,0.82,0,0,7,0,2200,3000,no
+DCN,Demo Connect,0.74,1,210,7,15,,3500,no
+DCF,Demo Comfort,1.25,0,0,7,25,,0,yes

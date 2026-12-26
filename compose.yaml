@@ -1,0 +1,14 @@
+# Local development database only. Do not reuse this password anywhere else.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: farezy
+      POSTGRES_PASSWORD: farezy
+      POSTGRES_DB: farezy
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - farezy-db:/var/lib/postgresql/data
+volumes:
+  farezy-db:

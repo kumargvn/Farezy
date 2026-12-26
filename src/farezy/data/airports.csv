@@ -1,0 +1,17 @@
+iata,name,city,country,latitude,longitude,timezone,aliases
+HYD,Rajiv Gandhi International,Hyderabad,India,17.2403,78.4294,Asia/Kolkata,Secunderabad|Shamshabad
+VGA,Vijayawada International,Vijayawada,India,16.5304,80.7968,Asia/Kolkata,Gannavaram|Bezawada
+BLR,Kempegowda International,Bengaluru,India,13.1986,77.7066,Asia/Kolkata,Bangalore
+MAA,Chennai International,Chennai,India,12.9941,80.1709,Asia/Kolkata,Madras
+DEL,Indira Gandhi International,Delhi,India,28.5562,77.1000,Asia/Kolkata,New Delhi
+BOM,Chhatrapati Shivaji Maharaj International,Mumbai,India,19.0896,72.8656,Asia/Kolkata,Bombay
+PNQ,Pune Airport,Pune,India,18.5821,73.9197,Asia/Kolkata,Poona
+DXB,Dubai International,Dubai,United Arab Emirates,25.2532,55.3657,Asia/Dubai,
+SHJ,Sharjah International,Sharjah,United Arab Emirates,25.3286,55.5172,Asia/Dubai,
+AUH,Zayed International,Abu Dhabi,United Arab Emirates,24.4330,54.6511,Asia/Dubai,
+SIN,Changi,Singapore,Singapore,1.3644,103.9915,Asia/Singapore,
+BKK,Suvarnabhumi,Bangkok,Thailand,13.6900,100.7501,Asia/Bangkok,
+DMK,Don Mueang International,Bangkok,Thailand,13.9126,100.6068,Asia/Bangkok,Don Muang
+LHR,Heathrow,London,United Kingdom,51.4700,-0.4543,Europe/London,
+LGW,Gatwick,London,United Kingdom,51.1537,-0.1821,Europe/London,
+STN,Stansted,London,United Kingdom,51.8860,0.2389,Europe/London,
