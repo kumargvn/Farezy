@@ -56,13 +56,15 @@ Speech uses the browser's own features first, which are free and need no key. Th
 | Safari on iPhone and Mac | English and Hindi | All but Malayalam are in the lists |
 | Firefox | No | If the device has a voice |
 
-**The chat server fills the gaps** with Google's speech models, on the same key as the chat:
+**The chat server fills the gaps** with online speech services:
 
-- To listen, the page records until you pause and sends the recording. It says so first, because Google may keep it on the free tier. Farezy does not store recordings.
+- To listen, the page records until you pause, and Google turns the recording into text on the same key as the chat. The page says so first, because Google may keep it on the free tier. Farezy does not store recordings.
 - To speak, the page plays a sound file of the answer. The greetings are files in `web/greetings`, so they use none of the allowance.
-- The free allowance for speaking is small. Google allows 3 answers a minute for each model, and others report 10 a day. Farezy uses four models in turn, so expect about 40 spoken answers a day for everyone together. After that it answers in writing. Devices with their own voice are not affected.
+- Azure reads the answers if `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` are set. Its Free F0 tier allows 500,000 characters a month, roughly 2,000 answers. Answers go to Microsoft, including any name and contact that they repeat. The S0 tier costs money.
+- Google reads them if Azure is not set up or cannot answer. It allows 3 answers a minute for each model, and others report 10 a day. Farezy uses four models in turn, so expect about 40 a day for everyone together.
+- After that, Farezy answers in writing. Devices with their own voice are not affected.
 
-`web/speech.js` decides which one is used, and `src/farezy/speech.py` is the only file that knows Google's speech service. To add a language, see the top of `web/languages.js`.
+`web/speech.js` decides which one is used, and `src/farezy/speech.py` is the only file that knows these services. To add a language, see the top of `web/languages.js`.
 
 From Python, `Agent(conn, load_model(), chat_id).reply(text)` answers one message. Chats are stored in the database, so any server can continue one.
 
@@ -76,7 +78,7 @@ These rules are checked in code, not only in the instructions to the AI:
 
 Asking for missing dates instead of guessing, reading the details back, staying on topic and replying in the traveler's language depend on the AI following its instructions.
 
-**Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. Speech through the server has its own limits: for each address 8 recordings a minute and 100 a day, and 6 spoken answers a minute and 20 a day. For everyone together it is 15 and 300 recordings, and 12 and 40 answers. All are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
+**Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. Speech through the server has its own limits: for each address 8 recordings a minute and 100 a day, and 8 spoken answers a minute and 60 a day. For everyone together it is 15 and 300 recordings, and 15 and 200 answers. All are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
 
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
 
@@ -117,6 +119,8 @@ Netlify builds it from `netlify.toml`. Netlify does not run Python servers, so t
 
 1. In Neon, create a project and copy its connection string with **connection pooling off**.
 2. Open [Render's deploy page for this repository](https://render.com/deploy?repo=https://github.com/kumargvn/farezy/tree/main), and paste the connection string as `DATABASE_URL` and your Gemini key as `GEMINI_API_KEY`.
+
+To add the Azure voices, enter `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` under **Environment** in Render. If the service was created from the repository's public address, Render does not notice new commits, so choose **Manual Deploy**, then **Deploy latest commit** after each merge.
 
 The first start loads the sample fares, and they are refreshed when they are over a month old. Render's free servers sleep after 15 minutes without visitors, and the next visitor waits about a minute.
 

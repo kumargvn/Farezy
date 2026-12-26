@@ -9,6 +9,7 @@ from farezy import server
 from farezy.agent import SPOKEN
 from farezy.llm import ModelError
 from farezy.seed import seed_if_needed
+from farezy.speech import Sound
 from test_agent import SEARCH, Script, call, count, say
 
 PAGE = "https://farezy.example"
@@ -89,7 +90,7 @@ class FakeSpeech:
         return self._answer("దుబాయ్", *asked)
 
     def speak(self, *asked):
-        return self._answer(b"RIFF", *asked)
+        return self._answer(Sound(b"ID3", "audio/mpeg"), *asked)
 
 
 @pytest.fixture
@@ -110,9 +111,9 @@ def test_recordings_become_text_and_answers_become_sound(spoken):
     web, chat_id, speech = spoken
     heard = record(web)
     assert heard.json() == {"text": "దుబాయ్"} and heard.headers["access-control-allow-origin"] == PAGE
-    sound = web.post("/api/speak", json={"chat_id": chat_id})
-    assert sound.content == b"RIFF" and sound.headers["content-type"] == "audio/wav"
-    assert speech.asked == [(b"sound" * 10_000, "audio/webm", "te-IN"), ("Hello",)]
+    sound = web.post("/api/speak", json={"chat_id": chat_id, "lang": "te-IN"})
+    assert sound.content == b"ID3" and sound.headers["content-type"] == "audio/mpeg"
+    assert speech.asked == [(b"sound" * 10_000, "audio/webm", "te-IN"), ("Hello", "te-IN")]
 
 
 def test_speech_service_only_gets_what_the_page_sends(spoken):

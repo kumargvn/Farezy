@@ -33,9 +33,9 @@ log = logging.getLogger(__name__)
 # (who, period, messages). Testers in one office share an address, so these leave room for a few people.
 # Google's free tier allows about 15 model calls a minute in all, and one message usually takes 1 to 3.
 LIMITS = (("visitor", "minute", 8), ("visitor", "day", 150), ("everyone", "day", 500))
-# (seconds, for each visitor, for everyone). Google's free limits for speech, which are separate from the chat's.
+# (seconds, for each visitor, for everyone). Within the free limits for speech, which are separate from the chat's.
 LISTEN_LIMITS = ((60, 8, 15), (86_400, 100, 300))
-SPEAK_LIMITS = ((60, 6, 12), (86_400, 20, 40))
+SPEAK_LIMITS = ((60, 8, 15), (86_400, 60, 200))  # Azure alone allows 20 a minute
 MAX_BODY = 16_000  # bytes, enough for the longest message in any script
 MAX_RECORDING = 1_000_000  # bytes. The page stops after 30 seconds, which is about 200 KB
 RECORDINGS = ("audio/webm", "audio/mp4", "audio/ogg")
@@ -60,6 +60,7 @@ class ChatReply(Reply):
 class SpeakRequest(BaseModel):
     """Only the last answer of a chat can be read aloud, so the free allowance cannot be spent on other text."""
     chat_id: str = Field(max_length=64)
+    lang: Language = "en-IN"
 
 
 async def _recording(request: Request) -> bytes:
@@ -205,7 +206,8 @@ def create_app(
         try:
             with connection() as conn:
                 text = last_answer(conn, wanted.chat_id)
-            return Response(speech().speak(text), media_type="audio/wav")
+            sound = speech().speak(text, wanted.lang)
+            return Response(sound.data, media_type=sound.media_type)
         except ChatNotFound as error:
             return _error(404, "chat_not_found", str(error))
         except ModelError as error:

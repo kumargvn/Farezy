@@ -1,5 +1,5 @@
 # The chat server, on Render's free plan. The database is separate: any Postgres address works.
-# Render asks for the two values marked "sync: false" when the service is created. They are never stored here.
+# Render asks for the values marked "sync: false" when the service is created. The Azure pair is optional. They are never stored here.
 services:
   - type: web
     name: farezy
@@ -13,6 +13,10 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: AZURE_SPEECH_KEY
+        sync: false
+      - key: AZURE_SPEECH_REGION
         sync: false
       - key: FAREZY_ORIGINS
         value: https://farezy.netlify.app

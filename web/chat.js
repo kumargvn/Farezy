@@ -75,8 +75,8 @@ function connect(api) {
       return (await response.json()).text;
     },
     /** The last answer as a sound file. */
-    async readAloud() {
-      const response = await speechService("speak", JSON.stringify({ chat_id: chatId }), "application/json");
+    async readAloud(lang) {
+      const response = await speechService("speak", JSON.stringify({ chat_id: chatId, lang }), "application/json");
       return response.arrayBuffer();
     },
   };
@@ -232,7 +232,7 @@ export function startChat(api) {
       const answer = await ask(heard, true);
       if (mine !== talk) return show("idle");
       if (!answer) return endTalk();
-      const spoken = await say(answer, () => server.readAloud());
+      const spoken = await say(answer, () => server.readAloud(languageOf(answer, lang)));
       if (mine !== talk) return;
       if (!spoken) return endTalk(words()[(await findVoice(languageOf(answer, lang))) === null ? "noVoice" : "start"]);
     }

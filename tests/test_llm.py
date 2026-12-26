@@ -11,7 +11,7 @@ import pytest
 
 from farezy.agent import TOOL_SPECS
 from farezy.llm import Gemini, ModelError, load_model
-from farezy.speech import GeminiSpeech
+from farezy.speech import AZURE_VOICES, AzureVoice, GeminiSpeech, SpeechServices, load_speech
 
 SIGNATURE = "c2lnbmF0dXJl-_8="  # base64 with the URL-safe characters the library writes
 
@@ -115,14 +115,69 @@ def test_speech_goes_to_google_and_back(google):
     recording, config = requests[0]["contents"][0]["parts"][0], requests[0]["generationConfig"]
     assert base64.b64decode(recording["inlineData"]["data"]) == b"sound"
     assert config["audioTranscriptionConfig"]["language_codes"] == ["te-IN"]
-    assert speech.speak("It costs **INR 8,200**.") == b"RIFF"  # from the second model
-    assert requests[2]["contents"][0]["parts"][0]["text"] == "It costs INR 8,200."
+    assert speech.speak("It costs ₹8,200.", "en-IN") == (b"RIFF", "audio/wav")  # from the second model
+    assert requests[2]["contents"][0]["parts"][0]["text"] == "It costs ₹8,200."
     replies[:] = [limit, limit, answer(bare), *[limit] * 4]
-    with wave.open(io.BytesIO(speech.speak("Hello"))) as wav:  # a model that sends no WAV header
+    with wave.open(io.BytesIO(speech.speak("Hello", "en-IN").data)) as wav:  # a model that sends no WAV header
         assert wav.readframes(9) == b"\0\1" and wav.getframerate() == 24_000
     with pytest.raises(ModelError) as raised:
-        speech.speak("Hello")
+        speech.speak("Hello", "en-IN")
     assert raised.value.limit_reached and not replies
+
+
+@pytest.fixture
+def azure():
+    """Yields a voice, the replies to give as (status, sound), and the requests received as (headers, body)."""
+    replies, requests = [], []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append((self.headers, self.rfile.read(int(self.headers["Content-Length"])).decode()))
+            status, sound = replies.pop(0)
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(sound)))
+            self.end_headers()
+            self.wfile.write(sound)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield AzureVoice("test-key", "southeastasia", f"http://127.0.0.1:{server.server_port}"), replies, requests
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_azure_speaks_and_google_takes_over(azure):
+    voice, replies, requests = azure
+
+    class Google:
+        transcribe = None
+
+        def speak(self, text, language):
+            return text, language
+
+    speech = SpeechServices(Google(), voice, Google())
+    replies += [(200, b"ID3"), (429, b""), (401, b"no"), (200, b"")]
+    assert speech.speak("**INR 8,200** & FZACD3467", "te-IN") == (b"ID3", "audio/mpeg")
+    headers, body = requests[0]
+    assert headers["Ocp-Apim-Subscription-Key"] == "test-key" and headers["Content-Type"] == "application/ssml+xml"
+    assert f'<voice name="{AZURE_VOICES["te-IN"]}">₹8,200 &amp; F Z A C D 3 4 6 7</voice>' in body
+    for _ in range(3):  # over the limit, a wrong key, no sound
+        assert speech.speak("Hello", "ta-IN") == ("Hello", "ta-IN")
+
+
+def test_azure_is_used_only_when_it_is_set_up(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("AZURE_SPEECH_KEY", " key\n")
+    monkeypatch.delenv("AZURE_SPEECH_REGION", raising=False)
+    assert [type(v) for v in load_speech()._voices] == [GeminiSpeech]
+    monkeypatch.setenv("AZURE_SPEECH_REGION", "Southeast Asia")
+    azure, google = load_speech()._voices
+    assert azure._url == "https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1" and azure._key == "key"
 
 
 def test_no_connection():

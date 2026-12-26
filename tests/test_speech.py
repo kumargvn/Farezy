@@ -9,6 +9,7 @@ from typing import get_args
 import pytest
 
 from farezy.server import Language
+from farezy.speech import AZURE_VOICES
 
 SPEECH = Path(__file__).parent.parent / "web" / "speech.js"
 RUN_JS = """
@@ -58,5 +59,5 @@ const { LANGUAGES } = await import(process.argv[1]);
 console.log(JSON.stringify(Object.fromEntries(Object.entries(LANGUAGES).map(([k, v]) => [k, Object.keys(v)]))));
 """, (SPEECH.parent / "languages.js").as_uri()], capture_output=True, text=True, check=True)
     languages = json.loads(done.stdout)
-    assert set(languages) == set(get_args(Language)) == {f.stem for f in (SPEECH.parent / "greetings").iterdir()}
+    assert set(languages) == set(get_args(Language)) == set(AZURE_VOICES) == {f.stem for f in (SPEECH.parent / "greetings").iterdir()}
     assert len({tuple(keys) for keys in languages.values()}) == 1  # the same messages in each
