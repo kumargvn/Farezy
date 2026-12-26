@@ -85,7 +85,8 @@ SPOKEN = """
 This message was spoken, and your reply will be read aloud
 - Use at most 3 short sentences. Give only the best option, and offer to describe the others. The page shows
   the options, with their times and bags, next to your words.
-- Do not use lists, symbols or abbreviations that sound odd when read out.
+- Keep every number and amount in digits, such as INR 13,500. The page reads them out correctly, and an amount
+  in words is never sent. Do not use lists or symbols.
 - The message comes from speech recognition, which mishears names, cities, dates and numbers. If something looks
   wrong or unlikely, say what you understood and ask.
 - Ask the traveler to type their name and their email address or phone number, because those are often misheard.
@@ -156,6 +157,8 @@ _AMOUNT = re.compile(
     r"(?P<number>(?<!\d)\d{1,3}(?:[.,٬\u00a0\u202f]\d{2,3})*[.,٬\u00a0\u202f]\d{3}(?:[.,٫]\d{1,2})?(?!\d)|\d+(?:[.٫]\d{1,2}(?!\d))?)",
     re.IGNORECASE,
 )
+# Rupees in English, Hindi and Telugu with no digit next to the word, such as "five hundred rupees".
+_WORD_AMOUNT = re.compile(r"(?<!\d)(?<!\d[\s\-])(?:\brupees?\b|रुप[एयै]|रूप[एयै]|రూపాయ)", re.IGNORECASE)
 _REFERENCE = re.compile(r"(?<![A-Z0-9])(?:FZ|HH)[A-Z0-9]{7}(?![A-Z0-9])")
 
 
@@ -187,6 +190,8 @@ def find_problem(text: str, messages: list[dict]) -> str | None:
     """Say what is wrong with a reply, or None if it can be sent."""
     if not text:
         return "The reply was empty."
+    if _WORD_AMOUNT.search(text):  # these cannot be checked against the tools
+        return "An amount was written in words. Write it in digits, such as INR 13,500, exactly as the tool gave it."
     said, results = _said(messages), _tool_text(messages)
     invented = set(_REFERENCE.findall(text)) - set(_REFERENCE.findall(results + said))
     if invented:

@@ -65,7 +65,7 @@ From Python, `Agent(conn, load_model(), chat_id).reply(text)` answers one messag
 These rules are checked in code, not only in the instructions to the AI:
 
 - **Card numbers** are removed before a message reaches the AI or the database.
-- **Amounts of 1,000 or more**, and smaller ones written after ₹, INR or Rs, must match a tool result or something the traveler wrote. Otherwise the reply is held back and rewritten. Airline names, times and amounts in words are not checked this way.
+- **Amounts of 1,000 or more**, and smaller ones written after ₹, INR or Rs, must match a tool result or something the traveler wrote. Otherwise the reply is held back and rewritten. Rupee amounts written in words in English, Hindi or Telugu are held back too. Airline names, times and amounts in words in other languages are not checked this way.
 - **Booking requests** need an option and a typed contact from before the traveler's latest message, so the agent has to ask before it sends one. Nothing is ever confirmed or ticketed.
 
 Asking for missing dates instead of guessing, reading the details back, staying on topic and replying in the traveler's language depend on the AI following its instructions.

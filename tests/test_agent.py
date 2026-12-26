@@ -201,3 +201,15 @@ def test_tool_schemas_use_only_common_keywords():
     for spec in TOOL_SPECS:
         for schema in (spec["schema"], *spec["schema"]["properties"].values()):
             assert schema["type"] and set(schema) <= allowed
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("దుబాయ్ టికెట్ ధర ఐదు వందల రూపాయల నుండి మొదలవుతుంది.", False),
+    ("किराया पाँच सौ रुपये है।", False),
+    ("It costs five hundred rupees.", False),
+    ("It costs 500 rupees.", True),
+    ("ధర 500 రూపాయలు.", True),
+    ("किराया 500 रुपये है।", True),
+])
+def test_amounts_in_words_are_held_back(text, ok):
+    assert (find_problem(text, []) is None) == ok
