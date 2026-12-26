@@ -180,8 +180,8 @@ export function createSearch(data) {
     return { options, exact: exact ?? null, fastest: fastest ?? null, closestDates };
   }
 
-  /** The 5 cheapest departure days in a month (YYYY-MM), one way or for a number of nights. */
-  function cheapestDates(q, now = Date.now()) {
+  /** The lowest price for each departure day in a month (YYYY-MM), one way or for a number of nights. */
+  function dailyPrices(q, now = Date.now()) {
     const from = inCity(q.origin).map((a) => a.iata);
     const to = inCity(q.destination).map((a) => a.iata);
     const first = `${q.month}-01`;
@@ -194,12 +194,28 @@ export function createSearch(data) {
     ).filter((t) => !nights || dayNumber(t.back.day) === dayNumber(t.out.day) + nights);
     const daily = new Map();
     for (const t of all) if (!(daily.get(t.out.day)?.price <= t.price)) daily.set(t.out.day, t);
-    const days = [...daily.values()].sort((a, b) => a.price - b.price || compare(a.out.day, b.out.day));
-    return {
-      dates: days.slice(0, 5).map((t) => ({ departDate: t.out.day, returnDate: t.back?.day ?? null, pricePerPerson: t.price })),
-      typicalPrice: days.length ? days[Math.ceil(days.length / 2) - 1].price : null,
-    };
+    return [...daily.values()]
+      .map((t) => ({ departDate: t.out.day, returnDate: t.back?.day ?? null, pricePerPerson: t.price }))
+      .sort((a, b) => compare(a.departDate, b.departDate));
   }
 
-  return { searchFares, cheapestDates };
+  /** The 5 cheapest departure days in a month, and the median day. */
+  function cheapestDates(q, now = Date.now()) {
+    const days = dailyPrices(q, now).sort((a, b) => a.pricePerPerson - b.pricePerPerson || compare(a.departDate, b.departDate));
+    return { dates: days.slice(0, 5), typicalPrice: days.length ? days[Math.ceil(days.length / 2) - 1].pricePerPerson : null };
+  }
+
+  /** The lowest one-way fare between two cities after a day, or null if no flight links them. */
+  function lowestFare(origin, destination, after) {
+    const flights = data.flights.filter((f) => airports[f.origin].city === origin && airports[f.destination].city === destination);
+    let best = null;
+    for (const flight of flights) {
+      for (let i = Math.max(dayNumber(after) - firstDay + 1, 0); i < data.days; i++) {
+        if (!best || flight.prices[i] < best.price) best = { price: flight.prices[i], day: isoDay(firstDay + i) };
+      }
+    }
+    return best && { ...best, minutes: Math.min(...flights.map((f) => f.minutes)) };
+  }
+
+  return { searchFares, dailyPrices, cheapestDates, lowestFare };
 }
