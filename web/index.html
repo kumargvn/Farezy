@@ -62,7 +62,7 @@
     </svg>
     <div class="wrap">
       <h1 id="title">Low fares made easy. Just&nbsp;ask.</h1>
-      <button type="button" class="talk" hidden><span class="talk-mic"><svg aria-hidden="true"><use href="#mic"/></svg></span><span>Talk to Farezy<small>English, <span lang="hi">हिन्दी</span> or <span lang="te">తెలుగు</span></small></span></button>
+      <button type="button" class="talk" hidden><span class="talk-mic"><svg aria-hidden="true"><use href="#mic"/></svg></span><span>Talk to Farezy<small>English, <span lang="hi">हिन्दी</span>, <span lang="te">తెలుగు</span>, <span lang="ta">தமிழ்</span> and more</small></span></button>
       <form id="ask" class="ask">
         <p class="sentence">
           <span class="part">Fly from <select id="origin" name="origin" aria-label="From"></select></span>
@@ -127,7 +127,7 @@
         <li><h3>See what the saving costs you</h3><p>Every fare shows the earlier start, the longer drive, the missing bag or the change fee, before you choose.</p></li>
         <li><h3>A person finishes the booking</h3><p>Farezy will never take card details or issue a ticket. It will pass your request to a travel agent, who checks the price again.</p></li>
       </ol>
-      <p class="next" id="chat-news"><strong>Coming next:</strong> talk or type to Farezy in English, Hindi or Telugu. Booking requests are not open on this page yet.</p>
+      <p class="next" id="chat-news"><strong>Coming next:</strong> talk or type to Farezy in English and six Indian languages. Booking requests are not open on this page yet.</p>
     </div>
   </section>
 
@@ -155,9 +155,14 @@
     <select id="chat-language" aria-label="Language"></select>
     <button type="button" id="chat-close" aria-label="Close">×</button>
   </div>
+  <div id="chat-choose" hidden>
+    <h3>Choose your language</h3>
+    <p id="chat-hint"></p>
+    <div id="chat-choices"></div>
+  </div>
   <div id="chat-log" role="log" tabindex="0" aria-labelledby="chat-title"></div>
   <div class="chat-foot">
-    <div class="chat-voice">
+    <div class="chat-voice" id="chat-voice">
       <button type="button" id="chat-mic"><svg class="microphone" aria-hidden="true"><use href="#mic"/></svg><svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
       <p id="chat-status" role="status"></p>
     </div>

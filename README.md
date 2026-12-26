@@ -44,19 +44,19 @@ python web/build.py dist --api .
 farezy serve --web dist
 ```
 
-Open http://localhost:8000 in Chrome, Edge or Safari and choose **Talk to Farezy**. Pick English, Hindi or Telugu, tap the microphone once and speak. Farezy answers aloud, shows the fares and listens again until you stop. You can also type.
+Open http://localhost:8000 in Chrome, Edge or Safari and choose **Talk to Farezy**. Pick English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi and speak. Farezy answers aloud, shows the fares and listens again until you stop. You can also type.
 
 Speech uses the browser's own features, which are free and need no key. The browser may send your voice to its maker's speech service. What works depends on the browser:
 
-| | Listens | Speaks Hindi | Speaks Telugu |
-|---|---|---|---|
-| Chrome on Android | Yes | Yes | Yes |
-| Safari on iPhone and Mac | Yes | Yes | Yes |
-| Edge on a computer | Yes, if its speech service is reachable | Yes | Yes |
-| Chrome on Windows | Yes | Yes | No, it answers in writing |
-| Firefox | No, type instead | If the device has a voice | If the device has a voice |
+| | Listens | Speaks |
+|---|---|---|
+| Chrome on Android | All seven | All but Marathi and Malayalam are in the lists. Those two depend on the phone |
+| Edge on a computer | If its speech service is reachable | All but Malayalam are in the lists |
+| Chrome on Windows | All seven | English and Hindi, and Tamil if Windows has its voice. The others are answered in writing |
+| Safari on iPhone and Mac | English and Hindi. Type the others | All but Malayalam are in the lists |
+| Firefox | No, type instead | If the device has a voice |
 
-This table comes from published browser and voice lists, not from tests on each device. To use another speech service, replace `web/speech.js`.
+This table comes from published browser and voice lists, not from tests on each device. To use another speech service, replace `web/speech.js`. To add a language, edit `web/languages.js`.
 
 From Python, `Agent(conn, load_model(), chat_id).reply(text)` answers one message. Chats are stored in the database, so any server can continue one.
 
@@ -65,7 +65,7 @@ From Python, `Agent(conn, load_model(), chat_id).reply(text)` answers one messag
 These rules are checked in code, not only in the instructions to the AI:
 
 - **Card numbers** are removed before a message reaches the AI or the database.
-- **Amounts of 1,000 or more**, and smaller ones written after ₹, INR or Rs, must match a tool result or something the traveler wrote. Otherwise the reply is held back and rewritten. Rupee amounts written in words in English, Hindi or Telugu are held back too. Airline names, times and amounts in words in other languages are not checked this way.
+- **Amounts of 1,000 or more**, and smaller ones written after ₹, INR or Rs, must match a tool result or something the traveler wrote. Otherwise the reply is held back and rewritten. Rupee amounts written in words in any of the page's languages are held back too. Airline names, times and amounts in words in other languages are not checked this way.
 - **Booking requests** need an option and a typed contact from before the traveler's latest message, so the agent has to ask before it sends one. Nothing is ever confirmed or ticketed.
 
 Asking for missing dates instead of guessing, reading the details back, staying on topic and replying in the traveler's language depend on the AI following its instructions.

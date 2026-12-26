@@ -1,79 +1,12 @@
 // The conversation panel: talk or type to the agent, hear the answer and see the fares.
 
+import { LANGUAGES, languageOf } from "./languages.js";
 import { canListen, findVoice, listen, speak, SpeechError, stopSpeaking, unlock } from "./speech.js";
 import { el, money, showDate, showLength } from "./ui.js";
 
 const WAKE_LIMIT = 120_000; // a free server that has been idle takes about a minute to start
 const REPLY_LIMIT = 120_000;
 
-const LANGUAGES = {
-  "en-IN": {
-    name: "English",
-    hello: "Hello, I'm Farezy. Where would you like to fly, and when?",
-    start: "Tap to talk", listening: "Listening. Tap to stop.", thinking: "Finding an answer", speaking: "Tap to interrupt",
-    waking: "Starting up. This can take a minute.", type: "Or type here", send: "Send", close: "Close", end: "End conversation",
-    direct: "Direct", stops: (n) => `${n} stop${n === 1 ? "" : "s"}`, total: "total", saves: (m) => `Saves ${m}`, bag: (kg) => `${kg} kg bag included`, noBag: "No checked bag", bags: (n) => `${n} checked bag${n === 1 ? "" : "s"} included`, test: "Test price, not real",
-    request: (r) => `Request ${r} sent to a travel agent. This is not a confirmed booking.`, handoff: (r) => `Passed to a travel agent. Your reference is ${r}.`,
-    quiet: "I didn't hear anything. Tap to try again.",
-    noListen: "This browser can't listen. Type below, or open this page in Chrome, Edge or Safari.",
-    noVoice: "This device has no English voice, so I answer in writing.",
-    microphone: "I can't use the microphone. Allow it in your browser's settings for this page, or type instead.",
-    network: "The browser's speech service can't be reached. Please type instead.",
-    language: "This browser can't listen in English. Please type instead.",
-    speech: "Listening didn't work. Tap to try again, or type instead.",
-    too_many_messages: "That is a lot of messages. Please wait a while and try again.",
-    ai_limit: "Farezy has reached its free limit. Please wait a minute and try again. If that doesn't help, come back tomorrow.",
-    chat_not_found: "That conversation has expired. Please send your message again to start a new one.",
-    bad_message: "I couldn't read that message. Please try a shorter one.",
-    unavailable: "Farezy can't answer right now. Please try again in a moment.",
-    note: "Test version. Prices are not real, even with real airline names. Use a made-up name and contact, and never give card details. Your browser's speech service turns your voice into text, and Google's AI may keep chats to improve its products.",
-  },
-  "hi-IN": {
-    name: "हिन्दी",
-    hello: "नमस्ते, मैं फ़ेयरज़ी हूँ। आप कहाँ और कब जाना चाहते हैं?",
-    start: "बोलने के लिए दबाएँ", listening: "सुन रहा हूँ। रोकने के लिए दबाएँ।", thinking: "जवाब ढूँढ रहा हूँ", speaking: "बीच में बोलने के लिए दबाएँ",
-    waking: "शुरू हो रहा है। इसमें एक मिनट लग सकता है।", type: "या यहाँ लिखें", send: "भेजें", close: "बंद करें", end: "बातचीत खत्म करें",
-    direct: "सीधी उड़ान", stops: (n) => `${n} स्टॉप`, total: "कुल", saves: (m) => `${m} की बचत`, bag: (kg) => `${kg} किलो बैग शामिल`, noBag: "चेक-इन बैग शामिल नहीं", bags: (n) => `${n} चेक-इन बैग शामिल`, test: "टेस्ट कीमत, असली नहीं",
-    request: (r) => `अनुरोध ${r} ट्रैवल एजेंट को भेज दिया गया है। यह पक्की बुकिंग नहीं है।`, handoff: (r) => `आपकी बात ट्रैवल एजेंट तक पहुँचा दी गई है। आपका संदर्भ नंबर ${r} है।`,
-    quiet: "कुछ सुनाई नहीं दिया। फिर से बोलने के लिए दबाएँ।",
-    noListen: "यह ब्राउज़र सुन नहीं सकता। नीचे लिखें, या यह पेज Chrome, Edge या Safari में खोलें।",
-    noVoice: "इस डिवाइस में हिन्दी आवाज़ नहीं है, इसलिए मैं लिखकर जवाब दूँगा।",
-    microphone: "माइक्रोफ़ोन नहीं चल रहा। ब्राउज़र की सेटिंग में इस पेज को अनुमति दें, या लिखें।",
-    network: "ब्राउज़र की आवाज़ सेवा से संपर्क नहीं हो पाया। कृपया लिखें।",
-    language: "यह ब्राउज़र हिन्दी नहीं सुन सकता। कृपया लिखें।",
-    speech: "सुनने में दिक्कत हुई। फिर से दबाएँ, या लिखें।",
-    too_many_messages: "बहुत सारे संदेश हो गए। कृपया थोड़ी देर बाद कोशिश करें।",
-    ai_limit: "फ़ेयरज़ी की मुफ़्त सीमा पूरी हो गई है। एक मिनट रुककर फिर कोशिश करें। फिर भी न चले, तो कल आएँ।",
-    chat_not_found: "यह बातचीत पुरानी हो गई है। नई शुरू करने के लिए संदेश फिर से भेजें।",
-    bad_message: "यह संदेश समझ नहीं आया। कृपया छोटा संदेश भेजें।",
-    unavailable: "फ़ेयरज़ी अभी जवाब नहीं दे सकता। कृपया थोड़ी देर में कोशिश करें।",
-    note: "यह टेस्ट है। एयरलाइन का नाम असली हो, तब भी किराए असली नहीं हैं। बनावटी नाम और संपर्क दें, और कार्ड की जानकारी कभी न दें। आपके ब्राउज़र की सेवा आवाज़ को लिखाई में बदलती है, और Google का AI अपने उत्पाद सुधारने के लिए बातचीत रख सकता है।",
-  },
-  "te-IN": {
-    name: "తెలుగు",
-    hello: "నమస్కారం, నేను ఫేర్‌జీ. మీరు ఎక్కడికి, ఎప్పుడు వెళ్లాలనుకుంటున్నారు?",
-    start: "మాట్లాడటానికి నొక్కండి", listening: "వింటున్నాను. ఆపడానికి నొక్కండి.", thinking: "సమాధానం వెతుకుతున్నాను", speaking: "మధ్యలో మాట్లాడటానికి నొక్కండి",
-    waking: "ప్రారంభమవుతోంది. ఒక నిమిషం పట్టవచ్చు.", type: "లేదా ఇక్కడ టైప్ చేయండి", send: "పంపండి", close: "మూసివేయండి", end: "సంభాషణ ముగించండి",
-    direct: "నేరుగా", stops: (n) => `${n} స్టాప్`, total: "మొత్తం", saves: (m) => `${m} ఆదా`, bag: (kg) => `${kg} కిలోల బ్యాగ్ ఉంది`, noBag: "చెక్-ఇన్ బ్యాగ్ లేదు", bags: (n) => `చెక్-ఇన్ బ్యాగ్‌లు: ${n}`, test: "పరీక్ష ధర, నిజమైనది కాదు",
-    request: (r) => `అభ్యర్థన ${r} ట్రావెల్ ఏజెంట్‌కు పంపబడింది. ఇది ఖరారైన బుకింగ్ కాదు.`, handoff: (r) => `మీ విషయం ట్రావెల్ ఏజెంట్‌కు చేరింది. మీ రిఫరెన్స్ ${r}.`,
-    quiet: "ఏమీ వినిపించలేదు. మళ్లీ ప్రయత్నించడానికి నొక్కండి.",
-    noListen: "ఈ బ్రౌజర్ వినలేదు. కింద టైప్ చేయండి, లేదా ఈ పేజీని Chrome, Edge లేదా Safari లో తెరవండి.",
-    noVoice: "ఈ పరికరంలో తెలుగు వాయిస్ లేదు, కాబట్టి రాసి సమాధానం ఇస్తాను. కంప్యూటర్‌లో Edge లో తెలుగు వాయిస్ ఉంటుంది.",
-    microphone: "మైక్రోఫోన్ పనిచేయడం లేదు. బ్రౌజర్ సెట్టింగ్‌లలో ఈ పేజీకి అనుమతి ఇవ్వండి, లేదా టైప్ చేయండి.",
-    network: "బ్రౌజర్ వాయిస్ సేవ అందుబాటులో లేదు. దయచేసి టైప్ చేయండి.",
-    language: "ఈ బ్రౌజర్ తెలుగు వినలేదు. దయచేసి టైప్ చేయండి.",
-    speech: "వినడంలో సమస్య వచ్చింది. మళ్లీ నొక్కండి, లేదా టైప్ చేయండి.",
-    too_many_messages: "చాలా సందేశాలు వచ్చాయి. కాసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
-    ai_limit: "ఫేర్‌జీ ఉచిత పరిమితి పూర్తయింది. ఒక నిమిషం ఆగి మళ్లీ ప్రయత్నించండి. అప్పటికీ పనిచేయకపోతే, రేపు రండి.",
-    chat_not_found: "ఆ సంభాషణ గడువు ముగిసింది. కొత్తది ప్రారంభించడానికి సందేశాన్ని మళ్లీ పంపండి.",
-    bad_message: "ఆ సందేశం అర్థం కాలేదు. దయచేసి చిన్న సందేశం పంపండి.",
-    unavailable: "ఫేర్‌జీ ఇప్పుడు సమాధానం ఇవ్వలేదు. కాసేపటి తర్వాత ప్రయత్నించండి.",
-    note: "ఇది పరీక్ష వెర్షన్. ఎయిర్‌లైన్ పేరు నిజమైనదైనా, ధరలు నిజమైనవి కావు. కల్పిత పేరు, కాంటాక్ట్ ఇవ్వండి. కార్డ్ వివరాలు ఎప్పుడూ ఇవ్వకండి. మీ బ్రౌజర్ సేవ మీ మాటలను అక్షరాలుగా మారుస్తుంది, Google AI తన ఉత్పత్తులను మెరుగుపరచడానికి చాట్‌లను ఉంచుకోవచ్చు.",
-  },
-};
-
-/** The language a reply is written in, which may differ from the one picked. */
-const languageOf = (text) => (/[\u0C00-\u0C7F]/.test(text) ? "te-IN" : /[\u0900-\u097F]/.test(text) ? "hi-IN" : "en-IN");
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 class ServerError extends Error {}
@@ -133,12 +66,14 @@ export function startChat(api) {
   const status = byId("chat-status");
   const input = byId("chat-text");
   const picker = byId("chat-language");
+  const chooser = byId("chat-choose");
 
   let lang = Object.keys(LANGUAGES).find((l) => navigator.language.startsWith(l.slice(0, 2))) ?? "en-IN";
   let state = "idle"; // idle, listening, thinking or speaking
   let talk = 0; // number of the spoken conversation in progress, or 0
   let talks = 0;
   let ear = null;
+  let quiet = null; // settles when the last recognition has let go of the microphone
   const words = () => LANGUAGES[lang];
 
   function show(next, message) {
@@ -151,7 +86,7 @@ export function startChat(api) {
   }
 
   function add(who, text) {
-    const bubble = el("p", { className: `bubble ${who}`, lang: languageOf(text) }, text);
+    const bubble = el("p", { className: `bubble ${who}`, lang: languageOf(text, lang) }, text);
     log.append(bubble);
     log.scrollTop = log.scrollHeight;
     return bubble;
@@ -198,8 +133,11 @@ export function startChat(api) {
 
   function endTalk(message) {
     talk = 0;
-    ear?.stop();
-    ear = null;
+    if (ear) {
+      ear.stop();
+      quiet = Promise.race([ear.heard.catch(() => {}), pause(1000)]);
+      ear = null;
+    }
     stopSpeaking();
     if (state !== "thinking") show("idle", message);
   }
@@ -207,13 +145,14 @@ export function startChat(api) {
   /** Read text out. Returns false if this device has no voice for it. */
   async function say(text) {
     show("speaking");
-    return speak(text, languageOf(text));
+    return speak(text, languageOf(text, lang));
   }
 
   /** Listen, answer aloud and listen again, until the person stops or goes quiet. */
   async function converse(greeting) {
     const mine = talk = ++talks;
     if (greeting) await say(greeting);
+    await quiet;
     while (mine === talk) {
       show("listening");
       let bubble;
@@ -225,7 +164,9 @@ export function startChat(api) {
           log.scrollTop = log.scrollHeight;
         });
         heard = await ear.heard;
+        ear = null;
       } catch (error) {
+        ear = null;
         if (mine !== talk) return;
         return endTalk(words()[error instanceof SpeechError ? error.message : "speech"]);
       }
@@ -236,7 +177,7 @@ export function startChat(api) {
       if (!answer) return endTalk();
       const spoken = await say(answer);
       if (mine !== talk) return;
-      if (!spoken) return endTalk(words()[(await findVoice(languageOf(answer))) === null ? "noVoice" : "start"]);
+      if (!spoken) return endTalk(words()[(await findVoice(languageOf(answer, lang))) === null ? "noVoice" : "start"]);
     }
   }
 
@@ -255,13 +196,33 @@ export function startChat(api) {
     show(state);
   }
 
+  /** Show the languages instead of the conversation, or the other way round. */
+  function choosing(on) {
+    chooser.hidden = !on;
+    log.hidden = picker.hidden = byId("chat-voice").hidden = on;
+    if (!on && !log.children.length) add("farezy", words().hello);
+  }
+
+  /** One tap on a language starts the conversation in it. */
+  function begin(next) {
+    setLanguage(next);
+    choosing(false);
+    if (!canListen) return input.focus();
+    mic.focus();
+    unlock();
+    converse(words().hello);
+  }
+
   function open() {
     if (panel.open) return;
     panel.showModal();
     server.wake().catch(() => {}); // start the server while the person is still thinking
-    if (!log.children.length) add("farezy", words().hello);
+    if (log.children.length <= 1) { // nothing has been said yet
+      log.replaceChildren();
+      choosing(true);
+      chooser.querySelector("button").focus();
+    }
     show(state);
-    (canListen ? mic : input).focus();
   }
 
   mic.hidden = !canListen;
@@ -269,12 +230,13 @@ export function startChat(api) {
     if (state === "listening" || state === "thinking") return endTalk();
     if (state === "speaking" && talk) return stopSpeaking(); // the conversation goes on by listening
     unlock();
-    converse(log.children.length === 1 ? words().hello : null);
+    converse();
   });
   byId("chat-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || state === "thinking") return;
+    choosing(false);
     endTalk();
     input.value = "";
     add("you", text);
@@ -282,7 +244,16 @@ export function startChat(api) {
     show("idle");
   });
   picker.append(...Object.entries(LANGUAGES).map(([value, { name }]) => el("option", { value, lang: value }, name)));
-  picker.addEventListener("change", () => { endTalk(); setLanguage(picker.value); });
+  picker.addEventListener("change", () => {
+    const talking = talk && state !== "thinking"; // after an answer, the conversation goes on in the new language
+    if (talking) endTalk();
+    setLanguage(picker.value);
+    if (talking) { unlock(); converse(log.children.length === 1 ? words().hello : null); }
+  });
+  byId("chat-choices").append(...Object.entries(LANGUAGES).map(([value, { name, english }]) =>
+    el("button", { type: "button", onclick: () => begin(value) },
+      el("strong", { lang: value }, name), name === english ? "" : el("span", {}, english))));
+  byId("chat-hint").textContent = canListen ? "Tap one and start talking." : "Tap one, then type your question.";
   byId("chat-close").addEventListener("click", () => panel.close());
   panel.addEventListener("close", () => endTalk());
   document.addEventListener("visibilitychange", () => { if (document.hidden && talk) endTalk(); });
@@ -295,5 +266,5 @@ export function startChat(api) {
   // The floating button is for when the first one is out of sight.
   const [first, floating] = document.querySelectorAll(".talk");
   new IntersectionObserver(([entry]) => { floating.hidden = entry.isIntersecting; }).observe(first);
-  byId("chat-news").replaceChildren(el("strong", {}, "Try it now: "), "talk or type to Farezy in English, Hindi or Telugu.");
+  byId("chat-news").replaceChildren(el("strong", {}, "Try it now: "), "talk or type to Farezy in English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi.");
 }
