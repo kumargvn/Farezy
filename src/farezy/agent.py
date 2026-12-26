@@ -160,8 +160,8 @@ _AMOUNT = re.compile(
     r"(?P<number>(?<!\d)\d{1,3}(?:[.,٬\u00a0\u202f]\d{2,3})*[.,٬\u00a0\u202f]\d{3}(?:[.,٫]\d{1,2})?(?!\d)|\d+(?:[.٫]\d{1,2}(?!\d))?)",
     re.IGNORECASE,
 )
-# Rupees in English, Hindi and Telugu with no digit next to the word, such as "five hundred rupees".
-_WORD_AMOUNT = re.compile(r"(?<!\d)(?<!\d[\s\-])(?:\brupees?\b|रुप[एयै]|रूप[एयै]|రూపాయ)", re.IGNORECASE)
+# Rupees in English and the Indian languages that the page offers, with no digit next to the word, such as "five hundred rupees".
+_WORD_AMOUNT = re.compile(r"(?<!\d)(?<!\d[\s\-])(?:\brupees?\b|रुप[एयै]|रूप[एयै]|రూపాయ|ரூபா|ರೂಪಾಯ|രൂപ)", re.IGNORECASE)
 _REFERENCE = re.compile(r"(?<![A-Z0-9])(?:FZ|HH)[A-Z0-9]{7}(?![A-Z0-9])")
 
 

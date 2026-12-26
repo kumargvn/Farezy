@@ -12,8 +12,8 @@ export const canListen = Boolean(Recognition);
 /** Why listening failed: "microphone", "network", "language" or "speech". */
 export class SpeechError extends Error {}
 const REASONS = {
-  "not-allowed": "microphone", "service-not-allowed": "microphone", "audio-capture": "microphone",
-  network: "network", "language-not-supported": "language",
+  "not-allowed": "microphone", "audio-capture": "microphone",
+  network: "network", "language-not-supported": "language", "service-not-allowed": "language",
 };
 
 /**
