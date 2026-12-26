@@ -59,7 +59,7 @@ class FareSearch(Input):
     origin: Text = Field(description="City name or 3-letter airport code")
     destination: Text = Field(description="City name or 3-letter airport code")
     depart_date: date = Field(description="YYYY-MM-DD")
-    return_date: date | None = Field(None, description="YYYY-MM-DD. Leave out for a one-way trip")
+    return_date: date | None = Field(None, description="YYYY-MM-DD, only if the traveler gave one. Leave out for one way")
     flex_days: int = Field(0, ge=0, le=7, description="Days earlier or later that also work, for both dates")
     max_stops: int | None = Field(None, ge=0, le=3, description="Most stops allowed in each direction")
     include_nearby: bool = Field(False, description="Also search nearby airports in the same country")
@@ -76,7 +76,7 @@ class CheapestDates(Input):
     origin: Text = Field(description="City name or 3-letter airport code")
     destination: Text = Field(description="City name or 3-letter airport code")
     month: str = Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$", description="Year and month, such as 2027-03")
-    trip_nights: int | None = Field(None, ge=1, le=60, description="Nights away. Leave out for a one-way trip")
+    trip_nights: int | None = Field(None, ge=1, le=60, description="Nights away, only if the traveler said how many. Leave out for one way")
     max_stops: int | None = Field(None, ge=0, le=3)
 
 
@@ -115,7 +115,7 @@ class BookingRequest(Input):
 
 class Handoff(Input):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
-    name: Text | None = None
+    name: Text | None = Field(None, description="Only if the traveler gave it")
     contact: str | None = Field(None, max_length=254)
     booking_reference: Annotated[str, StringConstraints(max_length=20)] | None = None
     language: Language = Field("en", description="Language code for the human's reply, such as en, hi or te")
@@ -183,6 +183,7 @@ class DateResults(BaseModel):
     dates: list[DatePrice] = Field(description="Cheapest first")
     typical_price: Decimal | None = Field(description="Median of the daily lowest prices that month")
     currency: str | None
+    is_sample: bool
     notice: str = FARE_NOTICE
 
 

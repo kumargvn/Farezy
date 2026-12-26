@@ -42,7 +42,10 @@ class Gemini:
             api_key=key, vertexai=False,
             http_options=types.HttpOptions(
                 base_url=base_url, timeout=TIMEOUT_SECONDS * 1000,
-                retry_options=types.HttpRetryOptions(attempts=ATTEMPTS, initial_delay=0.5, max_delay=4),
+                retry_options=types.HttpRetryOptions(
+                    attempts=ATTEMPTS, initial_delay=0.5, max_delay=4,
+                    http_status_codes=[408, 500, 502, 503, 504],  # not 429, because retries also count to the limit
+                ),
             ),
         )
 

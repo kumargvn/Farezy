@@ -32,7 +32,7 @@ Sample fares start on the day you run `farezy setup` and cover 330 days. Run it 
 2. Open `.env` and put the key after `GEMINI_API_KEY=`. Git ignores this file. Never put the key in any other file, a chat or a screenshot, because this repository is public.
 3. Run `farezy chat`.
 
-If the free limit is reached, the chat asks you to wait. Your conversation is kept.
+The free tier allows 15 model calls a minute, and one message usually takes 1 to 3. If the limit is reached, the chat asks you to wait. Your conversation is kept.
 
 To use another Gemini model, change `FAREZY_MODEL` in `.env`. To add another AI provider, add a class to `src/farezy/llm.py`.
 
@@ -44,9 +44,9 @@ These rules are checked in code, not only in the instructions to the AI:
 
 - **Card numbers** are removed before a message reaches the AI or the database.
 - **Amounts of 1,000 or more**, and smaller ones written after ₹, INR or Rs, must match a tool result or something the traveler wrote. Otherwise the reply is held back and rewritten. Airline names, times and amounts in words are not checked this way.
-- **Booking requests** need an option found before the traveler's latest message, and a contact the traveler typed. Nothing is ever confirmed or ticketed.
+- **Booking requests** need an option and a typed contact from before the traveler's latest message, so the agent has to ask before it sends one. Nothing is ever confirmed or ticketed.
 
-Asking for a clear "yes" before sending a request, staying on topic and replying in the traveler's language depend on the AI following its instructions.
+Asking for missing dates instead of guessing, reading the details back, staying on topic and replying in the traveler's language depend on the AI following its instructions.
 
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
 
