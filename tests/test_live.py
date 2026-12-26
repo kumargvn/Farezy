@@ -78,7 +78,7 @@ def test_refuses_cards_and_other_topics(agent, conn):
     ("Dubai on 10 March 2035, one way, just me", "Book the 13,500 one", "Yes, send it"),
     ("2035 మార్చి 10న దుబాయ్‌కి, ఒక్కరికి, వన్ వే", "13,500 టికెట్ బుక్ చేయండి", "అవును, పంపండి"),
     ("10 मार्च 2035 को दुबई, एक व्यक्ति, एक तरफ़ा", "13,500 वाला बुक करें", "हाँ, भेज दें"),
-])
+], ids=["English", "Telugu", "Hindi"])
 def test_signed_in_travelers_need_not_give_their_contact(agent, conn, ask, pick, yes):
     profile = Profile(name="Asha Rao", contact="asha@example.com", home_airport="HYD", home_city="Hyderabad")
     signed_in = Agent(conn, agent.model, profile=profile)
