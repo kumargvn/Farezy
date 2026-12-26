@@ -94,7 +94,7 @@ Netlify builds it from `netlify.toml`. Netlify does not run Python servers, so t
 `render.yaml` describes the server for [Render](https://render.com/docs/free), and [Neon](https://neon.com/pricing) can hold the database. Both have free plans.
 
 1. In Neon, create a project and copy its connection string with **connection pooling off**.
-2. Open [Render's deploy page for this repository](https://render.com/deploy?repo=https://github.com/kumargvn/farezy), and paste the connection string as `DATABASE_URL` and your Gemini key as `GEMINI_API_KEY`.
+2. Open [Render's deploy page for this repository](https://render.com/deploy?repo=https://github.com/kumargvn/farezy/tree/main), and paste the connection string as `DATABASE_URL` and your Gemini key as `GEMINI_API_KEY`.
 
 The first start loads the sample fares, and they are refreshed when they are over a month old. Render's free servers sleep after 15 minutes without visitors, and the next visitor waits about a minute.
 
