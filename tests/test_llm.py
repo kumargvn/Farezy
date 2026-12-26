@@ -1,6 +1,9 @@
 """The Gemini connection, against a local stand-in for Google's server."""
 
+import base64
+import io
 import json
+import wave
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
@@ -8,6 +11,7 @@ import pytest
 
 from farezy.agent import TOOL_SPECS
 from farezy.llm import Gemini, ModelError, load_model
+from farezy.speech import GeminiSpeech
 
 SIGNATURE = "c2lnbmF0dXJl-_8="  # base64 with the URL-safe characters the library writes
 
@@ -98,6 +102,27 @@ def test_free_limit_is_explained_and_not_retried(google):
     with pytest.raises(ModelError, match="wait a minute"):
         model.generate("", [{"role": "user", "text": "Hi"}], TOOL_SPECS)
     assert len(requests) == 1
+
+
+def test_speech_goes_to_google_and_back(google):
+    model, replies, requests = google
+    speech = GeminiSpeech("test-key", model._client._api_client._http_options.base_url)
+    sound = {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(b"RIFF").decode()}}
+    bare = {"inlineData": {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(b"\0\1").decode()}}
+    limit = 429, {"error": {"code": 429, "message": "Quota exceeded"}}
+    replies += [answer({"text": " దుబాయ్ \n"}), limit, answer(sound)]
+    assert speech.transcribe(b"sound", "audio/webm", "te-IN") == "దుబాయ్"
+    recording, config = requests[0]["contents"][0]["parts"][0], requests[0]["generationConfig"]
+    assert base64.b64decode(recording["inlineData"]["data"]) == b"sound"
+    assert config["audioTranscriptionConfig"]["language_codes"] == ["te-IN"]
+    assert speech.speak("It costs **INR 8,200**.") == b"RIFF"  # from the second model
+    assert requests[2]["contents"][0]["parts"][0]["text"] == "It costs INR 8,200."
+    replies[:] = [limit, limit, answer(bare), *[limit] * 4]
+    with wave.open(io.BytesIO(speech.speak("Hello"))) as wav:  # a model that sends no WAV header
+        assert wav.readframes(9) == b"\0\1" and wav.getframerate() == 24_000
+    with pytest.raises(ModelError) as raised:
+        speech.speak("Hello")
+    assert raised.value.limit_reached and not replies
 
 
 def test_no_connection():
