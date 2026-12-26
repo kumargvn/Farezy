@@ -26,7 +26,7 @@ const LANGUAGES = {
     chat_not_found: "That conversation has expired. Please send your message again to start a new one.",
     bad_message: "I couldn't read that message. Please try a shorter one.",
     unavailable: "Farezy can't answer right now. Please try again in a moment.",
-    note: "Test version with invented fares. Use a made-up name and contact, and never give card details. Your browser's speech service turns your voice into text, and Google's AI may keep chats to improve its products.",
+    note: "Test version. Prices are not real, even with real airline names. Use a made-up name and contact, and never give card details. Your browser's speech service turns your voice into text, and Google's AI may keep chats to improve its products.",
   },
   "hi-IN": {
     name: "हिन्दी",
@@ -47,7 +47,7 @@ const LANGUAGES = {
     chat_not_found: "यह बातचीत पुरानी हो गई है। नई शुरू करने के लिए संदेश फिर से भेजें।",
     bad_message: "यह संदेश समझ नहीं आया। कृपया छोटा संदेश भेजें।",
     unavailable: "फ़ेयरज़ी अभी जवाब नहीं दे सकता। कृपया थोड़ी देर में कोशिश करें।",
-    note: "यह टेस्ट है और किराए काल्पनिक हैं। बनावटी नाम और संपर्क दें, और कार्ड की जानकारी कभी न दें। आपके ब्राउज़र की सेवा आवाज़ को लिखाई में बदलती है, और Google का AI अपने उत्पाद सुधारने के लिए बातचीत रख सकता है।",
+    note: "यह टेस्ट है। एयरलाइन का नाम असली हो, तब भी किराए असली नहीं हैं। बनावटी नाम और संपर्क दें, और कार्ड की जानकारी कभी न दें। आपके ब्राउज़र की सेवा आवाज़ को लिखाई में बदलती है, और Google का AI अपने उत्पाद सुधारने के लिए बातचीत रख सकता है।",
   },
   "te-IN": {
     name: "తెలుగు",
@@ -68,7 +68,7 @@ const LANGUAGES = {
     chat_not_found: "ఆ సంభాషణ గడువు ముగిసింది. కొత్తది ప్రారంభించడానికి సందేశాన్ని మళ్లీ పంపండి.",
     bad_message: "ఆ సందేశం అర్థం కాలేదు. దయచేసి చిన్న సందేశం పంపండి.",
     unavailable: "ఫేర్‌జీ ఇప్పుడు సమాధానం ఇవ్వలేదు. కాసేపటి తర్వాత ప్రయత్నించండి.",
-    note: "ఇది పరీక్ష వెర్షన్, ధరలు కల్పితం. కల్పిత పేరు, కాంటాక్ట్ ఇవ్వండి. కార్డ్ వివరాలు ఎప్పుడూ ఇవ్వకండి. మీ బ్రౌజర్ సేవ మీ మాటలను అక్షరాలుగా మారుస్తుంది, Google AI తన ఉత్పత్తులను మెరుగుపరచడానికి చాట్‌లను ఉంచుకోవచ్చు.",
+    note: "ఇది పరీక్ష వెర్షన్. ఎయిర్‌లైన్ పేరు నిజమైనదైనా, ధరలు నిజమైనవి కావు. కల్పిత పేరు, కాంటాక్ట్ ఇవ్వండి. కార్డ్ వివరాలు ఎప్పుడూ ఇవ్వకండి. మీ బ్రౌజర్ సేవ మీ మాటలను అక్షరాలుగా మారుస్తుంది, Google AI తన ఉత్పత్తులను మెరుగుపరచడానికి చాట్‌లను ఉంచుకోవచ్చు.",
   },
 };
 
