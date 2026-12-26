@@ -302,7 +302,7 @@ def _dates_duffel(q: CheapestDates, origin: str, destination: str, first: date, 
                       itinerary_id=o.itinerary_id)
             for t, o in sorted(best.items(), key=lambda item: (item[1].price_per_person, item[0].depart_date))[:5]],
         typical_price=None, currency=next((o.currency for o in best.values()), None),
-        coverage=coverage, notice=TEST_NOTICE,
+        is_sample=True, coverage=coverage, notice=TEST_NOTICE,
     )
 
 
@@ -323,7 +323,7 @@ def cheapest_dates(conn: psycopg.Connection, q: CheapestDates) -> DateResults:
         stops = "AND (%(stops)s::int IS NULL OR o.stops <= %(stops)s)"
     days = conn.execute(
         f"""WITH daily AS (
-              SELECT DISTINCT ON (o.depart_date) o.depart_date, o.currency, {columns}
+              SELECT DISTINCT ON (o.depart_date) o.depart_date, o.currency, o.is_sample, {columns}
               FROM {tables}
               WHERE o.origin = ANY(%(origins)s) AND o.destination = ANY(%(destinations)s)
                 AND o.depart_date BETWEEN %(first)s AND %(last)s AND o.depart_at > now() {stops}
@@ -340,6 +340,7 @@ def cheapest_dates(conn: psycopg.Connection, q: CheapestDates) -> DateResults:
             k: d[k] for k in ("depart_date", "return_date", "itinerary_id")}) for d in days],
         typical_price=days[0]["typical"] if days else None,
         currency=days[0]["currency"] if days else None,
+        is_sample=any(d["is_sample"] for d in days),
     )
 
 

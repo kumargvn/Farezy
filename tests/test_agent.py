@@ -92,12 +92,20 @@ def test_endless_tool_calls_stop(conn):
     assert len(model.turns) > 0
 
 
-def test_option_must_be_shown_before_it_is_requested(conn, fare):
+@pytest.mark.parametrize("first,second", [
+    ("Hyderabad to Dubai, 10 March 2035", "The cheapest. Asha, asha@example.com"),  # new contact
+    ("I'm Asha, asha@example.com", "Book the cheapest to Dubai on 10 March 2035"),  # new option
+])
+def test_request_waits_until_the_traveler_can_agree(conn, fare, first, second):
     book = call("create_booking_request", name="Asha", contact="asha@example.com", itinerary_id=fare)
-    model = Script(call("search_fares", **SEARCH), book, say("Shall I send it?"))
-    Agent(conn, model).reply("Book the cheapest on 10 March 2035. Asha, asha@example.com")
-    assert model.last_result()["error"] == "not_shown_yet"
-    assert count(conn, "booking_requests") == 0
+    search = call("search_fares", **SEARCH)
+    turns = [search, say("INR 13,500"), book] if "Dubai" in first else [say("Hello"), search, book]
+    model = Script(*turns, say("Shall I send it?"), book, say("Sent"))
+    agent = Agent(conn, model)
+    agent.reply(first)
+    assert agent.reply(second).booking is None
+    assert model.last_result()["error"] == "not_agreed_yet"
+    assert agent.reply("Yes").booking
 
 
 @pytest.mark.parametrize("typed,contact,ok", [
@@ -111,6 +119,15 @@ def test_contact_must_come_from_the_traveler(conn, typed, contact, ok):
     model = Script(call("handoff_to_human", reason="Group of 14", contact=contact), say("Done"))
     reply = Agent(conn, model).reply(f"We are 14 people. {typed}")
     assert (reply.handoff is not None) == ok == (count(conn, "handoffs") == 1)
+
+
+def test_handoff_asks_for_a_contact_once(conn):
+    handoff = call("handoff_to_human", reason="Group of 14")
+    model = Script(handoff, say("What is your email?"), handoff, say("Done"))
+    agent = Agent(conn, model)
+    assert agent.reply("We are 14 people").handoff is None
+    assert model.last_result()["error"] == "contact_needed"
+    assert agent.reply("I'd rather not say").handoff.needs_contact
 
 
 @pytest.mark.parametrize("name,args,error", [

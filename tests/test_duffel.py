@@ -217,9 +217,9 @@ def test_a_higher_price_needs_a_new_yes(conn, supplier):
         return conn.execute("SELECT total_price FROM booking_requests").fetchall()
 
     agent = Agent(conn, Model())
-    agent.reply("Hyderabad to Dubai")
+    agent.reply("Hyderabad to Dubai. I am Asha, asha@example.com")
     supplier.single = offer("110.00", leg("HYD", "DXB", DAY), id="off_10000")
-    assert agent.reply("Yes, asha@example.com").text.startswith("Now INR 9,900") and not saved()
+    assert agent.reply("Yes, the first one").text.startswith("Now INR 9,900") and not saved()
     assert agent.reply("Yes").booking and saved() == [{"total_price": 9900}]
 
 
