@@ -277,7 +277,7 @@ function start(data) {
     goToAnswer();
   });
   document.getElementById("faq").append(...data.faq.map((f) => el("details", {}, el("summary", {}, f.question), el("p", {}, f.answer))));
-  document.getElementById("notice").textContent = `The airlines, flights and prices are invented. Sample fares made on ${showDate(data.start, { day: "numeric", month: "long", year: "numeric" })}. Round trips are two one-way fares added together.`;
+  document.getElementById("notice").textContent = `The airlines, flights and prices in the search on this page are invented. The chat may name real airlines, but its prices are not real either. Sample fares made on ${showDate(data.start, { day: "numeric", month: "long", year: "numeric" })}. Round trips are two one-way fares added together.`;
   tidyForm();
   run();
 }
