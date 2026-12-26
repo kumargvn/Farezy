@@ -70,7 +70,7 @@ These rules are checked in code, not only in the instructions to the AI:
 
 Asking for a clear "yes" before sending a request, staying on topic and replying in the traveler's language depend on the AI following its instructions.
 
-**Message limits** apply to the web chat: 20 a minute and 150 a day for each network address, and 500 a day for everyone together. They are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
+**Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. They are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
 
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
 
@@ -87,7 +87,7 @@ python web/build.py dist
 python -m http.server --directory dist
 ```
 
-Netlify builds it from `netlify.toml`. Netlify does not run Python servers, so the chat runs on another host, described below. The page shows the chat only when it is built with `--api` and that server's address. `connect-src 'self' <address>` must then be added to the policy in `netlify.toml`. Fares cover 330 days from the last build.
+Netlify builds it from `netlify.toml`. Netlify does not run Python servers, so the chat runs on another host, described below. The page shows the chat only when it is built with `--api` and that server's address. If the address changes, update it in both places in `netlify.toml`. Fares cover 330 days from the last build.
 
 ## Put the chat online for free
 

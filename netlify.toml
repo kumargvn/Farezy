@@ -1,6 +1,6 @@
 # The demo page is plain files. Netlify runs Python only while building it.
 [build]
-  command = "python -m pip install . && python web/build.py dist"
+  command = "python -m pip install . && python web/build.py dist --api https://farezy.onrender.com"
   publish = "dist"
 
 [build.environment]
@@ -9,6 +9,6 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    Content-Security-Policy = "default-src 'self'; connect-src 'self' https://farezy.onrender.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"

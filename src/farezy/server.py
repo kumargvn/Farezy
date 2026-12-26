@@ -26,8 +26,9 @@ from .llm import ChatModel, ModelError, load_model
 
 log = logging.getLogger(__name__)
 
-# (who, period, messages). Testers in one office share an address, so these leave room for several people.
-LIMITS = (("visitor", "minute", 20), ("visitor", "day", 150), ("everyone", "day", 500))
+# (who, period, messages). Testers in one office share an address, so these leave room for a few people.
+# Google's free tier allows about 15 model calls a minute in all, and one message usually takes 1 to 3.
+LIMITS = (("visitor", "minute", 8), ("visitor", "day", 150), ("everyone", "day", 500))
 MAX_BODY = 16_000  # bytes, enough for the longest message in any script
 SITE_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
