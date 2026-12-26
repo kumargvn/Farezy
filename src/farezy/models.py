@@ -15,9 +15,13 @@ Language = Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2
 Passengers = Annotated[int, Field(ge=1, le=9, description="Groups of 10 or more go to a human")]
 
 
+LONG_NUMBER = re.compile(r"\d(?:[\s.\-]*\d){12,}")
+CARD_REMOVED = "[number removed because it looked like a payment card]"
+
+
 def has_card_number(text: str) -> bool:
     """True if the text holds 13 to 19 digits, spaced or not, that pass the card checksum."""
-    for run in re.findall(r"\d(?:[\s.\-]*\d){12,}", text):
+    for run in LONG_NUMBER.findall(text):
         digits = [int(c) for c in run if c.isdigit()]
         for size in range(13, 20):
             for start in range(len(digits) - size + 1):
@@ -26,6 +30,10 @@ def has_card_number(text: str) -> bool:
                 if (sum(window[::2]) + sum(doubled)) % 10 == 0:
                     return True
     return False
+
+
+def remove_card_numbers(text: str) -> str:
+    return LONG_NUMBER.sub(lambda m: CARD_REMOVED if has_card_number(m[0]) else m[0], text)
 
 
 def clean_contact(value: str) -> str:
@@ -50,8 +58,8 @@ class Input(BaseModel):
 class FareSearch(Input):
     origin: Text = Field(description="City name or 3-letter airport code")
     destination: Text = Field(description="City name or 3-letter airport code")
-    depart_date: date
-    return_date: date | None = Field(None, description="Leave out for a one-way trip")
+    depart_date: date = Field(description="YYYY-MM-DD")
+    return_date: date | None = Field(None, description="YYYY-MM-DD. Leave out for a one-way trip")
     flex_days: int = Field(0, ge=0, le=7, description="Days earlier or later that also work, for both dates")
     max_stops: int | None = Field(None, ge=0, le=3, description="Most stops allowed in each direction")
     include_nearby: bool = Field(False, description="Also search nearby airports in the same country")
@@ -65,11 +73,19 @@ class FareSearch(Input):
 
 
 class CheapestDates(Input):
-    origin: Text
-    destination: Text
+    origin: Text = Field(description="City name or 3-letter airport code")
+    destination: Text = Field(description="City name or 3-letter airport code")
     month: str = Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$", description="Year and month, such as 2027-03")
     trip_nights: int | None = Field(None, ge=1, le=60, description="Nights away. Leave out for a one-way trip")
     max_stops: int | None = Field(None, ge=0, le=3)
+
+
+class NearbySearch(Input):
+    city: Text = Field(description="City name or 3-letter airport code")
+
+
+class PolicyQuestion(Input):
+    question: Annotated[str, StringConstraints(max_length=500)] = Field(description="The question, in English")
 
 
 class BookingRequest(Input):
@@ -78,7 +94,7 @@ class BookingRequest(Input):
     itinerary_id: Annotated[str, StringConstraints(max_length=120)]
     passengers: Passengers = 1
     notes: Notes = ""
-    language: Language = Field("en", description="Language to use when a human replies")
+    language: Language = Field("en", description="Language code for the human's reply, such as en, hi or te")
 
     _contact = field_validator("contact")(clean_contact)
 
@@ -102,7 +118,7 @@ class Handoff(Input):
     name: Text | None = None
     contact: str | None = Field(None, max_length=254)
     booking_reference: Annotated[str, StringConstraints(max_length=20)] | None = None
-    language: Language = "en"
+    language: Language = Field("en", description="Language code for the human's reply, such as en, hi or te")
 
     @field_validator("contact")
     @classmethod
