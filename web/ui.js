@@ -7,7 +7,7 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
-export const money = (amount) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
+export const money = (amount, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
 export const showDate = (iso, options = { weekday: "short", day: "numeric", month: "short" }, locale = "en-GB") =>
   new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T00:00Z`));
 export const showLength = (minutes) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;

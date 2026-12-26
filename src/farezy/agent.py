@@ -57,7 +57,10 @@ Finding fares
   and saving. Do not read out long lists.
 - If they have a budget, say plainly which options fit it.
 - Say that fares can change and are not guaranteed until the ticket is issued. If is_sample is true, also
-  say these are sample fares, not real ones.
+  say these are test prices, not real ones, even when the airline is real.
+- If converted_from is set, call the price approximate, because it was converted from another currency.
+- If coverage is set, only part of the request was searched. Always say so, such as "the cheapest of the 8 days I
+  checked", and offer to check more. Never call a price the cheapest of the month, or of all dates or airports.
 - Every airline, time, price and rule you give must come from a tool result in this chat. Do not add,
   subtract, multiply or convert amounts. For a total, search again with the right number of passengers.
 
@@ -151,7 +154,7 @@ TOOL_SPECS = [
 
 # 13,500 or 1,12,000 or 13.500,00 or 13500.00, in any script's digits.
 _AMOUNT = re.compile(
-    r"(?P<currency>(?:₹|\bINR|\bRs\.?)\s*)?"
+    r"(?P<currency>(?:₹|\$|\bINR|\bUSD|\bRs\.?)\s*)?"
     r"(?P<number>(?<!\d)\d{1,3}(?:[.,٬\u00a0\u202f]\d{2,3})*[.,٬\u00a0\u202f]\d{3}(?:[.,٫]\d{1,2})?(?!\d)|\d+(?:[.٫]\d{1,2}(?!\d))?)",
     re.IGNORECASE,
 )
@@ -202,6 +205,20 @@ def find_problem(text: str, messages: list[dict]) -> str | None:
     if unknown:
         return f"No tool returned these amounts: {', '.join(f'{n.normalize():f}' for n in sorted(unknown))}."
     return None
+
+
+def _quoted(results: str, itinerary_id: str) -> Decimal | None:
+    """The latest price per person that the tools gave for this itinerary, or None if they never did."""
+    price = None
+
+    def look(item: dict) -> dict:
+        nonlocal price
+        if item.get("itinerary_id") == itinerary_id and "price_per_person" in item:
+            price = Decimal(str(item["price_per_person"]))
+        return item
+
+    json.loads(results, object_hook=look)
+    return price
 
 
 def _check_contact(contact: str, said: str) -> None:
@@ -296,17 +313,23 @@ class Agent:
             query: Input = model.model_validate(args)
             if contact := getattr(query, "contact", None):
                 _check_contact(contact, said)
-            if isinstance(query, BookingRequest) and json.dumps(query.itinerary_id) not in before:
-                raise tools.ToolError(
-                    "not_shown_yet", "Tell the traveler about this option and ask them to agree before requesting it")
+            extra = {}
+            if isinstance(query, BookingRequest):
+                extra["quoted"] = _quoted(before, query.itinerary_id)
+                if extra["quoted"] is None:
+                    raise tools.ToolError(
+                        "not_shown_yet", "Tell the traveler about this option and ask them to agree before requesting it")
             try:
-                result = function(self.conn, query)
+                result = function(self.conn, query, **extra)
             except psycopg.OperationalError:
                 if self.conn.broken:
                     raise
-                result = function(self.conn, query)  # a timeout, which saved nothing
+                result = function(self.conn, query, **extra)  # a timeout, which saved nothing
         except tools.ToolError as error:
-            return {"error": error.code, "message": str(error), "suggestions": error.suggestions}, None
+            problem = {"error": error.code, "message": str(error), "suggestions": error.suggestions}
+            if error.option:
+                problem["option"] = error.option.model_dump(mode="json")
+            return problem, None
         except ValidationError as error:
             return {"error": "invalid_input", "problems": [
                 {"field": ".".join(map(str, e["loc"])), "problem": e["msg"]} for e in error.errors()]}, None

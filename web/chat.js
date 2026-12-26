@@ -12,7 +12,7 @@ const LANGUAGES = {
     hello: "Hello, I'm Farezy. Where would you like to fly, and when?",
     start: "Tap to talk", listening: "Listening. Tap to stop.", thinking: "Finding an answer", speaking: "Tap to interrupt",
     waking: "Starting up. This can take a minute.", type: "Or type here", send: "Send", close: "Close", end: "End conversation",
-    direct: "Direct", stops: (n) => `${n} stop${n === 1 ? "" : "s"}`, total: "total", saves: (m) => `Saves ${m}`, bag: (kg) => `${kg} kg bag included`, noBag: "No checked bag",
+    direct: "Direct", stops: (n) => `${n} stop${n === 1 ? "" : "s"}`, total: "total", saves: (m) => `Saves ${m}`, bag: (kg) => `${kg} kg bag included`, noBag: "No checked bag", bags: (n) => `${n} checked bag${n === 1 ? "" : "s"} included`, test: "Test price, not real",
     request: (r) => `Request ${r} sent to a travel agent. This is not a confirmed booking.`, handoff: (r) => `Passed to a travel agent. Your reference is ${r}.`,
     quiet: "I didn't hear anything. Tap to try again.",
     noListen: "This browser can't listen. Type below, or open this page in Chrome, Edge or Safari.",
@@ -33,7 +33,7 @@ const LANGUAGES = {
     hello: "नमस्ते, मैं फ़ेयरज़ी हूँ। आप कहाँ और कब जाना चाहते हैं?",
     start: "बोलने के लिए दबाएँ", listening: "सुन रहा हूँ। रोकने के लिए दबाएँ।", thinking: "जवाब ढूँढ रहा हूँ", speaking: "बीच में बोलने के लिए दबाएँ",
     waking: "शुरू हो रहा है। इसमें एक मिनट लग सकता है।", type: "या यहाँ लिखें", send: "भेजें", close: "बंद करें", end: "बातचीत खत्म करें",
-    direct: "सीधी उड़ान", stops: (n) => `${n} स्टॉप`, total: "कुल", saves: (m) => `${m} की बचत`, bag: (kg) => `${kg} किलो बैग शामिल`, noBag: "चेक-इन बैग शामिल नहीं",
+    direct: "सीधी उड़ान", stops: (n) => `${n} स्टॉप`, total: "कुल", saves: (m) => `${m} की बचत`, bag: (kg) => `${kg} किलो बैग शामिल`, noBag: "चेक-इन बैग शामिल नहीं", bags: (n) => `${n} चेक-इन बैग शामिल`, test: "टेस्ट कीमत, असली नहीं",
     request: (r) => `अनुरोध ${r} ट्रैवल एजेंट को भेज दिया गया है। यह पक्की बुकिंग नहीं है।`, handoff: (r) => `आपकी बात ट्रैवल एजेंट तक पहुँचा दी गई है। आपका संदर्भ नंबर ${r} है।`,
     quiet: "कुछ सुनाई नहीं दिया। फिर से बोलने के लिए दबाएँ।",
     noListen: "यह ब्राउज़र सुन नहीं सकता। नीचे लिखें, या यह पेज Chrome, Edge या Safari में खोलें।",
@@ -54,7 +54,7 @@ const LANGUAGES = {
     hello: "నమస్కారం, నేను ఫేర్‌జీ. మీరు ఎక్కడికి, ఎప్పుడు వెళ్లాలనుకుంటున్నారు?",
     start: "మాట్లాడటానికి నొక్కండి", listening: "వింటున్నాను. ఆపడానికి నొక్కండి.", thinking: "సమాధానం వెతుకుతున్నాను", speaking: "మధ్యలో మాట్లాడటానికి నొక్కండి",
     waking: "ప్రారంభమవుతోంది. ఒక నిమిషం పట్టవచ్చు.", type: "లేదా ఇక్కడ టైప్ చేయండి", send: "పంపండి", close: "మూసివేయండి", end: "సంభాషణ ముగించండి",
-    direct: "నేరుగా", stops: (n) => `${n} స్టాప్`, total: "మొత్తం", saves: (m) => `${m} ఆదా`, bag: (kg) => `${kg} కిలోల బ్యాగ్ ఉంది`, noBag: "చెక్-ఇన్ బ్యాగ్ లేదు",
+    direct: "నేరుగా", stops: (n) => `${n} స్టాప్`, total: "మొత్తం", saves: (m) => `${m} ఆదా`, bag: (kg) => `${kg} కిలోల బ్యాగ్ ఉంది`, noBag: "చెక్-ఇన్ బ్యాగ్ లేదు", bags: (n) => `చెక్-ఇన్ బ్యాగ్‌లు: ${n}`, test: "పరీక్ష ధర, నిజమైనది కాదు",
     request: (r) => `అభ్యర్థన ${r} ట్రావెల్ ఏజెంట్‌కు పంపబడింది. ఇది ఖరారైన బుకింగ్ కాదు.`, handoff: (r) => `మీ విషయం ట్రావెల్ ఏజెంట్‌కు చేరింది. మీ రిఫరెన్స్ ${r}.`,
     quiet: "ఏమీ వినిపించలేదు. మళ్లీ ప్రయత్నించడానికి నొక్కండి.",
     noListen: "ఈ బ్రౌజర్ వినలేదు. కింద టైప్ చేయండి, లేదా ఈ పేజీని Chrome, Edge లేదా Safari లో తెరవండి.",
@@ -161,12 +161,13 @@ export function startChat(api) {
     const leg = (l) => el("div", { className: "fare-leg" },
       el("strong", {}, `${l.departs.slice(11, 16)} ${l.origin_city} – ${l.arrives.slice(11, 16)} ${l.destination_city}`),
       el("span", {}, `${showDate(l.departs, undefined, lang)}, ${showLength(l.duration_minutes)}, ${l.stops ? words().stops(l.stops) : words().direct}`),
-      el("span", {}, `${l.airline}. ${l.checked_bag_kg ? words().bag(l.checked_bag_kg) : words().noBag}`));
+      el("span", {}, `${l.airline}. ${l.checked_bag_kg ? words().bag(l.checked_bag_kg) : l.checked_bags ? words().bags(l.checked_bags) : words().noBag}`));
     return el("article", { className: "fare" },
       el("div", {}, leg(option.outbound), option.inbound ? leg(option.inbound) : ""),
       el("div", { className: "fare-price" },
-        el("b", { className: "price" }, money(option.total_price)), el("span", {}, words().total),
-        Number(option.saving) ? el("span", {}, words().saves(money(option.saving))) : ""));
+        el("b", { className: "price" }, money(option.total_price, option.currency)), el("span", {}, words().total),
+        Number(option.saving) ? el("span", {}, words().saves(money(option.saving, option.currency))) : "",
+        option.is_sample ? el("span", { className: "fare-test" }, words().test) : ""));
   }
 
   /** Send one message and show the answer. Returns the text to read out. */
