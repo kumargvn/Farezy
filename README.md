@@ -1,6 +1,7 @@
-# Farezy
-
-**Low fares made easy. Just ask.**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/farezy-logo-tagline-dark.svg">
+  <img src="brand/farezy-logo-tagline.svg" alt="Farezy. Low fares made easy. Just ask." width="420">
+</picture>
 
 Farezy is a voice agent for a tour operator that sells low-cost airline tickets. It finds cheap fares, explains the trade-offs, and sends a booking request to a human agent.
 
