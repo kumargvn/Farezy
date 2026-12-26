@@ -81,3 +81,11 @@ CREATE TABLE IF NOT EXISTS handoffs (
                       CHECK (status IN ('new', 'in_progress', 'done')),
     created_at        timestamptz NOT NULL DEFAULT now()
 );
+
+-- Typed conversations, so any server can continue one. They hold names and
+-- contacts, so they are deleted 30 days after the last message.
+CREATE TABLE IF NOT EXISTS chats (
+    id         text PRIMARY KEY,
+    messages   jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);

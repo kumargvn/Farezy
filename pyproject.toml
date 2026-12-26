@@ -1,11 +1,13 @@
 [project]
 name = "farezy"
 version = "0.1.0"
-description = "Fare search and booking-request tools for the Farezy travel voice agent"
+description = "Farezy travel agent: fare search, booking requests and typed chat"
 requires-python = ">=3.11"
 dependencies = [
+    "google-genai>=3",
     "psycopg[binary]>=3.2",
-    "pydantic>=2.7",
+    "pydantic>=2.12",
+    "python-dotenv>=1",
     "tzdata",
 ]
 
@@ -21,3 +23,5 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = ["live: calls the real AI model, so it needs a key"]

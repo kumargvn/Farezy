@@ -3,9 +3,9 @@
   <img src="brand/farezy-logo-tagline.svg" alt="Farezy. Low fares made easy. Just ask." width="420">
 </picture>
 
-Farezy is a voice agent for a tour operator that sells low-cost airline tickets. It finds cheap fares, explains the trade-offs, and sends a booking request to a human agent.
+Farezy is an AI travel agent for a tour operator that sells low-cost airline tickets. It finds cheap fares, explains the trade-offs, and sends a booking request to a human agent.
 
-This repository currently holds step 1: the sample fare database and the tools the agent will use. There is a demo web page, but no AI or voice yet. **All fares, airlines and FAQ answers are made up.**
+This repository holds the sample fare database, the tools that search it, an AI agent you can type to, and a web page with a fare search and a voice chat. **All fares, airlines and FAQ answers are made up.**
 
 ## Try it
 
@@ -15,16 +15,45 @@ You need Python 3.11 or later and Docker.
 docker compose up -d
 python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -e . pytest
-export DATABASE_URL=postgresql://farezy:farezy@localhost:5432/farezy    # Windows PowerShell: $env:DATABASE_URL="..."
+cp .env.example .env                                 # Windows: copy .env.example .env
 
 farezy setup
 farezy search Hyderabad Dubai 2027-03-12 --return 2027-03-19 --flex 3 --nearby
 farezy dates Chennai Singapore 2027-04 --nights 5
 farezy policy "Can I change my travel date?"
-pytest
 ```
 
+These commands need no AI key. If you set up Farezy before the chat was added, run `farezy setup` again.
+
 Sample fares start on the day you run `farezy setup` and cover 330 days. Run it again to refresh them. Booking requests are kept.
+
+## Chat with the agent
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). A free key is enough for testing. Google may use free-tier chats to improve its products, so type made-up names and contacts, and turn on billing before real travelers use it.
+2. Open `.env` and put the key after `GEMINI_API_KEY=`. Git ignores this file. Never put the key in any other file, a chat or a screenshot, because this repository is public.
+3. Run `farezy chat`.
+
+If the free limit is reached, the chat asks you to wait. Your conversation is kept.
+
+To use another Gemini model, change `FAREZY_MODEL` in `.env`. To add another AI provider, add a class to `src/farezy/llm.py`.
+
+From Python, `Agent(conn, load_model(), chat_id).reply(text)` answers one message. Chats are stored in the database, so any server can continue one.
+
+## What the agent cannot do
+
+These rules are checked in code, not only in the instructions to the AI:
+
+- **Card numbers** are removed before a message reaches the AI or the database.
+- **Amounts of 1,000 or more**, and smaller ones written after ₹, INR or Rs, must match a tool result or something the traveler wrote. Otherwise the reply is held back and rewritten. Airline names, times and amounts in words are not checked this way.
+- **Booking requests** need an option found before the traveler's latest message, and a contact the traveler typed. Nothing is ever confirmed or ticketed.
+
+Asking for a clear "yes" before sending a request, staying on topic and replying in the traveler's language depend on the AI following its instructions.
+
+Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
+
+## Tests
+
+`pytest` needs the database but no key. `pytest -m live -s` holds short conversations with the real AI in English, Hindi, Telugu and Arabic. It needs a key, and the free limit may stop some of them.
 
 ## Demo page
 
