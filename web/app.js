@@ -1,5 +1,7 @@
+import { startAccount } from "./account.js";
 import { startChat } from "./chat.js";
 import { addDays, createSearch } from "./search.js";
+import { connect } from "./server.js";
 import { el, money, showDate, showLength } from "./ui.js";
 
 const form = document.getElementById("ask");
@@ -105,8 +107,11 @@ function start(data) {
   const cities = [...new Set(data.airports.map((a) => a.city))].sort();
   for (const name of ["origin", "destination"]) fields[name].append(...cities.map((c) => new Option(c)));
   for (let n = 1; n <= 9; n++) fields.passengers.append(new Option(n === 1 ? "1 person" : `${n} people`, n));
-  fields.origin.value = "Hyderabad";
-  fields.destination.value = "Dubai";
+  document.getElementById("account-airport").append(...data.airports
+    .toSorted((a, b) => a.city.localeCompare(b.city)).map((a) => new Option(`${a.city}, ${a.name} (${a.iata})`, a.iata)));
+  const home = data.airports.find((a) => a.iata === server?.profile?.home_airport)?.city;
+  fields.origin.value = home ?? "Hyderabad";
+  fields.destination.value = home === "Dubai" ? "Hyderabad" : "Dubai";
   fields.departDate.value = addDays(today, 28);
   fields.returnDate.value = addDays(today, 35);
   for (const name of ["departDate", "returnDate"]) Object.assign(fields[name], { min: today, max: lastDay });
@@ -289,7 +294,10 @@ new IntersectionObserver(([title]) => {
 
 // The chat needs a server, so its buttons stay hidden on a page that was built without one.
 const api = document.querySelector("meta[name=farezy-api]").content;
-if (api) startChat(api === "." ? "" : api);
+const server = api ? connect(api === "." ? "" : api) : null;
+if (server) startChat(server);
+const googleClientId = document.querySelector("meta[name=farezy-google]").content;
+if (server && googleClientId) startAccount(server, googleClientId);
 
 try {
   const response = await fetch("fares.json");

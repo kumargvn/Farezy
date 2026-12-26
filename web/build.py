@@ -1,7 +1,7 @@
 """Build the public demo page into dist/, with the sample fares as one JSON file.
 
 The fares come from the same generator that fills the database, so both show the same prices.
-The chat is shown only if --api says where its server is.
+The chat is shown only if --api says where its server is, and signing in only if there is also a Google client ID.
 """
 
 import argparse
@@ -11,6 +11,7 @@ from datetime import date
 from html import escape
 from pathlib import Path
 
+from farezy.accounts import google_client_id
 from farezy.models import FARE_NOTICE
 from farezy.seed import CURRENCY, DAYS, read_csv, sample_fares
 
@@ -41,13 +42,13 @@ def site_data(start: date, days: int = DAYS) -> dict:
     }
 
 
-def build(out: Path, api: str = "") -> None:
+def build(out: Path, api: str = "", client_id: str | None = None) -> None:
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(WEB, out, ignore=shutil.ignore_patterns("*.py", "__pycache__"))
     page = (out / "index.html").read_text(encoding="utf-8")
-    empty = 'name="farezy-api" content=""'
-    (out / "index.html").write_text(
-        page.replace(empty, f'name="farezy-api" content="{escape(api.rstrip("/"))}"'), encoding="utf-8")
+    for name, value in (("farezy-api", api.rstrip("/")), ("farezy-google", google_client_id() if client_id is None else client_id)):
+        page = page.replace(f'name="{name}" content=""', f'name="{name}" content="{escape(value)}"')
+    (out / "index.html").write_text(page, encoding="utf-8")
     (out / "fares.json").write_text(json.dumps(site_data(date.today()), separators=(",", ":")))
 
 

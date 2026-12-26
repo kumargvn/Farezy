@@ -1,90 +1,14 @@
 // The conversation panel: talk or type to the agent, hear the answer and see the fares.
 
 import { LANGUAGES, languageOf } from "./languages.js";
+import { ServerError } from "./server.js";
 import { canListen, findVoice, listen, play, recordInstead, records, speak, SpeechError, stopSpeaking, unlock } from "./speech.js";
 import { el, money, showDate, showLength } from "./ui.js";
 
-const WAKE_LIMIT = 120_000; // a free server that has been idle takes about a minute to start
-const REPLY_LIMIT = 120_000;
-const SPEECH_LIMIT = 45_000;
-
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-class ServerError extends Error {}
-
-/** The agent's server. Throws a ServerError named after one of the messages above. */
-function connect(api) {
-  let chatId = null;
-  let waking = null;
-
-  async function knock() {
-    const giveUp = Date.now() + WAKE_LIMIT;
-    while (Date.now() < giveUp) {
-      try {
-        const response = await fetch(`${api}/api/health`, { signal: AbortSignal.timeout(giveUp - Date.now()) });
-        if (response.ok) return;
-      } catch { /* still starting, or offline */ }
-      await pause(3000);
-    }
-    throw new ServerError("unavailable");
-  }
-
-  async function speechService(path, body, type) {
-    let response;
-    try {
-      response = await fetch(`${api}/api/${path}`, {
-        method: "POST", headers: { "Content-Type": type }, body, signal: AbortSignal.timeout(SPEECH_LIMIT),
-      });
-    } catch {
-      throw new ServerError("unavailable");
-    }
-    if (response.ok) return response;
-    const { error } = await response.json().catch(() => ({}));
-    throw new ServerError(error === "speech_limit" ? error : "speech");
-  }
-
-  return {
-    /** Resolves when the server is running. After a failure, the next call tries again. */
-    wake() {
-      waking ??= knock().catch((error) => { waking = null; throw error; });
-      return waking;
-    },
-    async send(text, spoken) {
-      await this.wake();
-      let response;
-      let body;
-      try {
-        response = await fetch(`${api}/api/chat`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, spoken, chat_id: chatId }), signal: AbortSignal.timeout(REPLY_LIMIT),
-        });
-        body = await response.json();
-      } catch {
-        waking = null; // it may have gone to sleep
-        throw new ServerError("unavailable");
-      }
-      if (body.error === "chat_not_found") chatId = null;
-      if (!response.ok) throw new ServerError(body.error in LANGUAGES["en-IN"] ? body.error : "unavailable");
-      chatId = body.chat_id;
-      return body;
-    },
-    /** The words in a recording. */
-    async transcribe(recording, lang) {
-      await this.wake();
-      const response = await speechService(`listen?lang=${lang}`, recording, recording.type);
-      return (await response.json()).text;
-    },
-    /** The last answer as a sound file. */
-    async readAloud(lang) {
-      const response = await speechService("speak", JSON.stringify({ chat_id: chatId, lang }), "application/json");
-      return response.arrayBuffer();
-    },
-  };
-}
-
-/** Connect the panel to the agent at this address. An empty address means the page's own server. */
-export function startChat(api) {
-  const server = connect(api);
+/** Connect the panel to the agent's server. */
+export function startChat(server) {
   const byId = (id) => document.getElementById(id);
   const panel = byId("chat");
   const log = byId("chat-log");
@@ -94,7 +18,7 @@ export function startChat(api) {
   const picker = byId("chat-language");
   const chooser = byId("chat-choose");
 
-  let lang = Object.keys(LANGUAGES).find((l) => navigator.language.startsWith(l.slice(0, 2))) ?? "en-IN";
+  let lang = server.profile?.language ?? Object.keys(LANGUAGES).find((l) => navigator.language.startsWith(l.slice(0, 2))) ?? "en-IN";
   let state = "idle"; // idle, listening, thinking or speaking
   let talk = 0; // number of the spoken conversation in progress, or 0
   let talks = 0;
@@ -276,6 +200,7 @@ export function startChat(api) {
     server.wake().catch(() => {}); // start the server while the person is still thinking
     if (log.children.length <= 1) { // nothing has been said yet
       log.replaceChildren();
+      if (server.profile?.language) return begin(server.profile.language); // chosen on an earlier visit
       choosing(true);
       chooser.querySelector("button").focus();
     }
