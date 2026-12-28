@@ -44,6 +44,9 @@ def site_data(start: date, days: int = DAYS) -> dict:
 def build(out: Path, api: str = "") -> None:
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(WEB, out, ignore=shutil.ignore_patterns("*.py", "__pycache__"))
+    if api != ".":  # the log page asks the server that it came from
+        for name in ("log.html", "log.css", "log.js"):
+            (out / name).unlink()
     page = (out / "index.html").read_text(encoding="utf-8")
     empty = 'name="farezy-api" content=""'
     (out / "index.html").write_text(

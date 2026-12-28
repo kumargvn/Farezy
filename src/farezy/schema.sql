@@ -99,3 +99,20 @@ CREATE TABLE IF NOT EXISTS message_counts (
     count   integer NOT NULL,
     PRIMARY KEY (visitor, period, started)
 );
+
+-- What happened in each test, for the log page. Contacts are hidden before a row is saved. Rows are deleted after 30 days.
+CREATE TABLE IF NOT EXISTS test_log (
+    id       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    at       timestamptz NOT NULL DEFAULT now(),
+    kind     text NOT NULL CHECK (kind IN ('chat', 'listen', 'speak')),
+    chat_id  text,
+    spoken   boolean,
+    language text,
+    said     text,                              -- what the traveler wrote, or what was heard
+    answer   text,
+    outcome  text NOT NULL,                     -- ok, fallback, nothing_heard or an error code
+    problem  text,
+    steps    jsonb NOT NULL,                    -- each AI call and tool call, with its result and seconds
+    seconds  double precision NOT NULL
+);
+CREATE INDEX IF NOT EXISTS test_log_at ON test_log (at);

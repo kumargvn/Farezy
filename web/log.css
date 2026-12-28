@@ -1,0 +1,16 @@
+header h1 { color: var(--teal); font-size: 1.5rem; margin: 0; }
+main { padding-block: 2rem 4rem; }
+form, .tools { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+form p { flex-basis: 100%; color: var(--muted); }
+#key, select { min-height: 2.75rem; padding: .3rem .7rem; border: 1px solid var(--muted); border-radius: .6rem; background: #fff; color: var(--ink); }
+#key { width: 20rem; max-width: 100%; }
+main button { min-height: 2.75rem; padding: .3rem 1.1rem; border: 0; border-radius: 1.5rem; background: var(--teal); color: #fff; font-weight: 600; }
+main button:hover { background: var(--deep); }
+#status:not(:empty), #summary { margin-block: 1rem; }
+.chat { border: 1px solid var(--line); border-radius: 1rem; margin-top: 1.25rem; overflow: hidden; }
+.chat h2 { background: var(--cream); padding: .6rem 1rem; font-size: 1.1rem; }
+.row { padding: .9rem 1rem; border-top: 1px solid var(--line); display: grid; gap: .35rem; overflow-wrap: anywhere; }
+.facts { color: var(--muted); font-size: .9375rem; }
+.row.problem { box-shadow: inset .3rem 0 var(--orange); }
+.row.problem .outcome { color: #a83c00; font-weight: 600; }
+.steps { white-space: pre-line; font-size: .9375rem; background: #f4f8f7; border-radius: .6rem; padding: .5rem .75rem; }

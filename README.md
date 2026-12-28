@@ -84,7 +84,24 @@ Asking for missing dates instead of guessing, reading the details back, staying 
 
 **Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. Speech through the server has its own limits: for each address 8 recordings a minute and 80 a day, and 8 spoken answers a minute and 60 a day. For everyone together it is 20 and 250 recordings, and 15 and 200 answers. All are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
 
+The [test log](#test-log) also keeps what travelers write, without contacts.
+
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
+
+## Test log
+
+Every message, recording and spoken answer adds an entry to a log, on any server that runs the chat. It holds what was heard or typed, the language that was spoken, each search with its fares or its error, the answer, and how many seconds the AI, the tools and the rest took. Use it to find out why a test went wrong.
+
+1. Set `FAREZY_LOG_KEY` to a password of at least 16 characters, in Render under **Environment** or in `.env`. Render can generate one. Without it nobody can open the log.
+2. Open `/log.html` on the chat server, such as https://farezy.onrender.com/log.html, and enter the key.
+3. Read the chats there, filter them, or choose **Download CSV** for a file that opens in Excel or Google Sheets.
+
+`farezy log > farezy-log.csv` writes the same file from a terminal.
+
+- The log is kept in the database, because Render's free servers lose their files when they restart. Entries are deleted after 30 days, and the page shows the newest 2,000.
+- Email addresses and phone numbers are hidden before an entry is saved. **Names in a sentence are not**, so treat the file as private.
+- Recordings are not kept, only the words that were heard. They have no chat id, because the first one comes before the chat starts.
+- `src/farezy/testlog.py` decides what is kept and how the file looks.
 
 ## Tests
 
