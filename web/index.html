@@ -159,8 +159,7 @@
     <button type="button" id="chat-close" aria-label="Close">×</button>
   </div>
   <div id="chat-choose" hidden>
-    <h3>Choose your language</h3>
-    <p id="chat-hint"></p>
+    <p id="chat-any"></p>
     <div id="chat-choices"></div>
   </div>
   <div id="chat-log" role="log" tabindex="0" aria-labelledby="chat-title"></div>
@@ -187,7 +186,7 @@
     <label>Name <input name="name" maxlength="200" autocomplete="name" required></label>
     <label>Email or phone <input name="contact" maxlength="254" required></label>
     <label>Home airport <select id="account-airport" name="home_airport"><option value="">Not set</option></select></label>
-    <label>Language for the chat <select name="language"><option value="">Ask me each time</option></select></label>
+    <label>Language for the chat <select name="language"><option value="">Detect it when I speak</option></select></label>
     <button class="account-save">Save</button>
     <p class="account-small">A travel agent uses your name and contact if you send a booking request. Farezy's AI is told your home airport, but not your saved name or contact.</p>
     <div class="account-more">

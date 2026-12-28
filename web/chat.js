@@ -2,7 +2,7 @@
 
 import { LANGUAGES, languageOf } from "./languages.js";
 import { ServerError } from "./server.js";
-import { canListen, findVoice, listen, play, recordInstead, records, speak, SpeechError, stopSpeaking, unlock } from "./speech.js";
+import { canListen, canRecord, findVoice, listen, play, recordInstead, records, speak, SpeechError, stopSpeaking, unlock } from "./speech.js";
 import { el, money, showDate, showLength } from "./ui.js";
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -19,6 +19,8 @@ export function startChat(server) {
   const chooser = byId("chat-choose");
 
   let lang = server.profile?.language ?? Object.keys(LANGUAGES).find((l) => navigator.language.startsWith(l.slice(0, 2))) ?? "en-IN";
+  let auto = canRecord; // whether each recording decides the language
+  let known = false; // whether `lang` was spoken or picked, and is not just the browser's
   let state = "idle"; // idle, listening, thinking or speaking
   let talk = 0; // number of the spoken conversation in progress, or 0
   let talks = 0;
@@ -37,20 +39,23 @@ export function startChat(server) {
   }
 
   function add(who, text) {
+    if (who === "you") chooser.hidden = true;
     const bubble = el("p", { className: `bubble ${who}`, lang: languageOf(text, lang) }, text);
     log.append(bubble);
     log.scrollTop = log.scrollHeight;
     return bubble;
   }
 
+  const recording = () => auto || records(lang);
+
   function showNote() {
-    byId("chat-note").textContent = `${words().note} ${records(lang) ? words().records : words().listens}`;
+    byId("chat-note").textContent = `${words().note} ${recording() ? words().records : words().listens}`;
   }
 
   /** Say that the voice will be recorded, before the microphone opens. Once for each language. */
   function warnOfRecording() {
     showNote();
-    if (!records(lang) || log.querySelector(`.recording[lang="${lang}"]`)) return;
+    if (!recording() || log.querySelector(`.recording[lang="${lang}"]`)) return;
     add("notice", words().records).classList.add("recording");
   }
 
@@ -77,7 +82,7 @@ export function startChat(server) {
       if (state === "thinking") status.textContent = words().thinking;
     }, () => {});
     try {
-      const reply = await server.send(text, spoken);
+      const reply = await server.send(text, spoken, spoken ? lang : null);
       const answer = reply.text.replace(/\*\*/g, "");
       const bubble = add("farezy", answer);
       if (reply.options.length) log.append(el("div", { className: "fares-found" }, ...reply.options.map(showFare)));
@@ -129,13 +134,15 @@ export function startChat(server) {
       let bubble;
       let heard;
       try {
-        ear = listen(lang, (text) => {
+        ear = listen(auto ? null : lang, (text) => {
           bubble ??= add("you", text);
-          bubble.textContent = text;
+          Object.assign(bubble, { textContent: text, lang: languageOf(text, lang) });
           log.scrollTop = log.scrollHeight;
-        }, (recording) => {
+        }, async (sound) => {
           show("thinking");
-          return server.transcribe(recording, lang);
+          const { text, lang: spoken } = await server.transcribe(sound, auto ? "auto" : lang, known ? lang : null);
+          if (auto && spoken && mine === talk) { known = true; setLanguage(spoken); }
+          return text;
         });
         heard = await ear.heard;
         ear = null;
@@ -146,6 +153,12 @@ export function startChat(server) {
         const reason = error instanceof SpeechError || error instanceof ServerError ? error.message : "speech";
         if (["language", "network"].includes(reason) && recordInstead(lang)) {
           warnOfRecording();
+          continue;
+        }
+        if (reason === "speech_limit" && auto && !records(lang)) { // the browser can still listen, in one language
+          auto = false;
+          setLanguage(lang);
+          add("notice", words().autoOff);
           continue;
         }
         return endTalk(words()[reason]);
@@ -164,30 +177,29 @@ export function startChat(server) {
 
   function setLanguage(next) {
     lang = next;
-    picker.value = next;
+    picker.value = auto ? "auto" : next;
     panel.lang = next;
     const { type, send, close, hello } = words();
     input.placeholder = type;
     input.setAttribute("aria-label", type);
     byId("chat-send").textContent = send;
     byId("chat-close").setAttribute("aria-label", close);
+    byId("chat-any").textContent = canRecord ? words().any : "";
     showNote();
     const greeting = log.querySelector(".bubble");
     if (greeting && log.children.length === 1) Object.assign(greeting, { textContent: hello, lang: next });
     show(state);
   }
 
-  /** Show the languages instead of the conversation, or the other way round. */
-  function choosing(on) {
-    chooser.hidden = !on;
-    log.hidden = picker.hidden = byId("chat-voice").hidden = on;
-    if (!on && !log.children.length) add("farezy", words().hello);
+  /** Keep to one language, or go back to finding it out. */
+  function pick(choice) {
+    auto = choice === "auto";
+    known ||= !auto;
+    setLanguage(auto ? lang : choice);
   }
 
-  /** One tap on a language starts the conversation in it. */
-  function begin(next) {
-    setLanguage(next);
-    choosing(false);
+  /** Start the conversation with a greeting. */
+  function begin() {
     if (!canListen) return input.focus();
     mic.focus();
     unlock();
@@ -200,9 +212,11 @@ export function startChat(server) {
     server.wake().catch(() => {}); // start the server while the person is still thinking
     if (log.children.length <= 1) { // nothing has been said yet
       log.replaceChildren();
-      if (server.profile?.language) return begin(server.profile.language); // chosen on an earlier visit
-      choosing(true);
-      chooser.querySelector("button").focus();
+      const saved = server.profile?.language;
+      if (saved) pick(saved);
+      add("farezy", words().hello);
+      chooser.hidden = false;
+      if (auto || saved) return begin();
     }
     show(state);
   }
@@ -218,24 +232,22 @@ export function startChat(server) {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || state === "thinking") return;
-    choosing(false);
     endTalk();
     input.value = "";
     add("you", text);
     await ask(text, false);
     show("idle");
   });
+  if (canRecord) picker.append(el("option", { value: "auto" }, "Auto-detect"));
   picker.append(...Object.entries(LANGUAGES).map(([value, { name }]) => el("option", { value, lang: value }, name)));
   picker.addEventListener("change", () => {
     const talking = talk && state !== "thinking"; // after an answer, the conversation goes on in the new language
     if (talking) endTalk();
-    setLanguage(picker.value);
-    if (talking) { unlock(); converse(log.children.length === 1 ? words().hello : null); }
+    pick(picker.value);
+    if (talking) { unlock(); converse(chooser.hidden ? null : words().hello); }
   });
-  byId("chat-choices").append(...Object.entries(LANGUAGES).map(([value, { name, english }]) =>
-    el("button", { type: "button", onclick: () => begin(value) },
-      el("strong", { lang: value }, name), name === english ? "" : el("span", {}, english))));
-  byId("chat-hint").textContent = canListen ? "Tap one and start talking." : "Tap one, then type your question.";
+  byId("chat-choices").append(...Object.entries(LANGUAGES).map(([value, { name }]) =>
+    el("button", { type: "button", lang: value, onclick() { endTalk(); pick(value); begin(); } }, name)));
   byId("chat-close").addEventListener("click", () => panel.close());
   panel.addEventListener("close", () => endTalk());
   document.addEventListener("visibilitychange", () => { if (document.hidden && talk) endTalk(); });
@@ -248,5 +260,5 @@ export function startChat(server) {
   // The floating button is for when the first one is out of sight.
   const [first, floating] = document.querySelectorAll(".talk");
   new IntersectionObserver(([entry]) => { floating.hidden = entry.isIntersecting; }).observe(first);
-  byId("chat-news").replaceChildren(el("strong", {}, "Try it now: "), "talk or type to Farezy in English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi.");
+  byId("chat-news").replaceChildren(el("strong", {}, "Try it now: "), "talk or type to Farezy in English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi. It answers in the language you speak.");
 }

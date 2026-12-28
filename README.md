@@ -44,9 +44,13 @@ python web/build.py dist --api .
 farezy serve --web dist
 ```
 
-Open http://localhost:8000 in Chrome, Edge or Safari and choose **Talk to Farezy**. Pick English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi and speak. Farezy answers aloud, shows the fares and listens again until you stop. You can also type.
+Open http://localhost:8000 in Chrome, Edge or Safari and choose **Talk to Farezy**. Speak English, Hindi, Telugu, Tamil, Kannada, Malayalam or Marathi. Farezy works out which one it is, answers aloud in it, shows the fares and listens again until you stop. You can also type.
 
-Speech uses the browser's own features first, which are free and need no key. The browser may send your voice to its maker's speech service. This is what browsers offer, from their published lists and not from tests on each device:
+**Finding the language** needs a recording, because browsers can only listen for one language that they are told. The page records until you pause, and Google turns the recording into text and names the language. The page says so first, because Google may keep recordings on the free tier. Farezy does not store them. You can switch language in the middle of a chat. When only a few words are said, such as "yes, send it", the language of the chat so far decides.
+
+You can also pick a language in the list at the top. The page then uses the browser's own listening if it has it, which is free and has no daily limit here. It does the same if Google's limit is reached.
+
+For reading aloud, the page uses the browser's own voices first. The browser may send your voice to its maker's speech service. This is what browsers offer, from their published lists and not from tests on each device:
 
 | | Listens | Speaks |
 |---|---|---|
@@ -58,7 +62,7 @@ Speech uses the browser's own features first, which are free and need no key. Th
 
 **The chat server fills the gaps** with online speech services:
 
-- To listen, the page records until you pause, and Google turns the recording into text on the same key as the chat. The page says so first, because Google may keep it on the free tier. Farezy does not store recordings.
+- Google listens, on the same key as the chat. It allows 30 recordings a minute, and its documentation lists 300 a day.
 - To speak, the page plays a sound file of the answer. The greetings are files in `web/greetings`, so they use none of the allowance.
 - Azure reads the answers if `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` are set. Its Free F0 tier allows 500,000 characters a month, roughly 2,000 answers. Answers go to Microsoft, including any name and contact that they repeat. The S0 tier costs money.
 - Google reads them if Azure is not set up or cannot answer. It allows 3 answers a minute for each model, and others report 10 a day. Farezy uses four models in turn, so expect about 40 a day for everyone together.
@@ -80,7 +84,7 @@ Asking for missing dates instead of guessing, reading the details back, staying 
 
 **Saved names and contacts** are not sent to the AI, because Google may keep chats on the free tier. The AI writes `SAVED_NAME` and `SAVED_CONTACT`, and the server puts in the real ones. A request with a saved contact is refused unless the reply that the traveler is answering showed that contact.
 
-**Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. Speech through the server has its own limits: for each address 8 recordings a minute and 100 a day, and 8 spoken answers a minute and 60 a day. For everyone together it is 15 and 300 recordings, and 15 and 200 answers. All are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
+**Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. Speech through the server has its own limits: for each address 8 recordings a minute and 80 a day, and 8 spoken answers a minute and 60 a day. For everyone together it is 20 and 250 recordings, and 15 and 200 answers. All are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
 
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
 

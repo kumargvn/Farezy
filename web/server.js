@@ -103,14 +103,14 @@ export function connect(api) {
     async saveProfile(profile) { keep({ ...session, profile: await account("PUT", "profile", profile) }); },
     async signOut() { await account("POST", "sign-out"); keep(null); },
     async deleteProfile() { await account("DELETE", "profile"); keep(null); },
-    async send(text, spoken) {
+    async send(text, spoken, lang) {
       await wake();
       let response;
       let body;
       try {
         response = await fetch(`${api}/api/chat`, {
           method: "POST", headers: { "Content-Type": "application/json", ...signature() },
-          body: JSON.stringify({ text, spoken, chat_id: chatId }), signal: AbortSignal.timeout(REPLY_LIMIT),
+          body: JSON.stringify({ text, spoken, lang, chat_id: chatId }), signal: AbortSignal.timeout(REPLY_LIMIT),
         });
         body = await response.json();
       } catch {
@@ -120,17 +120,18 @@ export function connect(api) {
       if (body.error === "chat_not_found") chatId = null;
       if (body.error === "signed_out" && session) { // the session is over, so go on as a guest
         keep(null);
-        return this.send(text, spoken);
+        return this.send(text, spoken, lang);
       }
       if (!response.ok) throw new ServerError(body.error in LANGUAGES["en-IN"] ? body.error : "unavailable");
       chatId = body.chat_id;
       return body;
     },
-    /** The words in a recording. */
-    async transcribe(recording, lang) {
+    /** The words in a recording and their language. "auto" finds the language, and `current` is the one spoken so far. */
+    async transcribe(recording, lang, current) {
       await wake();
-      const response = await speechService(`listen?lang=${lang}`, recording, recording.type);
-      return (await response.json()).text;
+      const query = new URLSearchParams(current ? { lang, current } : { lang });
+      const response = await speechService(`listen?${query}`, recording, recording.type);
+      return response.json();
     },
     /** The last answer as a sound file. */
     async readAloud(lang) {

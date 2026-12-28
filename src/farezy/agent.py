@@ -122,6 +122,22 @@ HOME = """\
 - Their home airport is {city} ({iata}). If they do not say where they fly from, use it and mention that you did.
 """
 
+LANGUAGES = {
+    "en-IN": "English", "hi-IN": "Hindi", "te-IN": "Telugu", "ta-IN": "Tamil", "kn-IN": "Kannada", "ml-IN": "Malayalam",
+    "mr-IN": "Marathi",
+}
+
+
+def _style(spoken: bool, cards: bool, language: str | None) -> str:
+    """How to write the reply, depending on where it will be read or heard."""
+    if not spoken:
+        return CARDS if cards else ""
+    if language not in LANGUAGES:
+        return SPOKEN
+    name = LANGUAGES[language]
+    return SPOKEN + f"- They spoke {name}, so reply in {name}, in its own script, even if the message is only a name or a date.\n"
+
+
 # name: (input, function, description)
 TOOLS = {
     "search_fares": (
@@ -307,7 +323,7 @@ class Agent:
             conn.execute("DELETE FROM chats WHERE updated_at < now() - %s * interval '1 day'", (KEEP_CHATS_DAYS,))
             self.chat_id, self.messages = secrets.token_urlsafe(16), []
 
-    def reply(self, text: str, spoken: bool = False, cards: bool = False) -> Reply:
+    def reply(self, text: str, spoken: bool = False, cards: bool = False, language: str | None = None) -> Reply:
         """Answer one message, briefly if it was spoken or if the options are shown as cards. If this raises, the chat is unchanged and the message can be sent again."""
         text = remove_card_numbers(text.replace("\0", "")).strip()
         if not text:
@@ -315,7 +331,7 @@ class Agent:
         if len(text) > MAX_MESSAGE:
             raise ChatError(f"Please keep each message under {MAX_MESSAGE:,} characters")
         messages = [*self.messages, {"role": "user", "text": text}]
-        reply = self._answer(messages, SPOKEN if spoken else CARDS if cards else "")
+        reply = self._answer(messages, _style(spoken, cards, language))
         self.conn.execute(
             """INSERT INTO chats (id, messages) VALUES (%s, %s)
                ON CONFLICT (id) DO UPDATE SET messages = excluded.messages, updated_at = now()""",

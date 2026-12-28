@@ -7,7 +7,7 @@ const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const synth = window.speechSynthesis;
 const LONGEST = 140; // characters. Chrome cuts off its online voices after about 14 seconds.
 
-const canRecord = Boolean(window.MediaRecorder && window.AudioContext && navigator.mediaDevices?.getUserMedia);
+export const canRecord = Boolean(window.MediaRecorder && window.AudioContext && navigator.mediaDevices?.getUserMedia);
 const isApple = /Apple/.test(navigator.vendor); // Safari, and every browser on an iPhone
 const APPLE_LISTENS = ["en", "hi"]; // the languages of this page that Apple's dictation knows
 const unsupported = new Set(); // languages in which the browser's own listening has failed
@@ -38,9 +38,10 @@ const REASONS = {
  * Listen until the person pauses. `heard` resolves to what they said, or "" if they said nothing.
  * onWords gets the words so far. stop() ends early and drops them.
  * transcribe(recording) returns the words in a recording, for languages where records(lang) is true.
+ * With no language, it always records, because browsers cannot tell which one is spoken.
  */
 export function listen(lang, onWords, transcribe) {
-  return records(lang) ? recordSpeech(onWords, transcribe) : recognize(lang, onWords);
+  return !lang || records(lang) ? recordSpeech(onWords, transcribe) : recognize(lang, onWords);
 }
 
 function recognize(lang, onWords) {
