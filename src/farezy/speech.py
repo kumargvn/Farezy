@@ -2,8 +2,8 @@
 
 Only this file knows which speech services are in use. Each has a free allowance:
 - Azure reads answers aloud if AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are set. Its free tier allows 500,000 characters a month.
-- Google listens, and reads aloud when Azure cannot. It uses the same free key as the chat, but its own allowance: 3
-  answers a minute for each model, and reports of 10 a day. Google may keep what it receives on the free tier, so the
+- Google listens, and reads aloud when Azure cannot. It uses the same free key as the chat, but its own allowances: 30
+  recordings a minute and 300 a day, and 3 answers a minute for each voice model, with reports of 10 a day. Google may keep what it receives on the free tier, so the
   page says so before it records anyone.
 To add a voice, write a class with the same `speak` method and list it in load_speech.
 """
@@ -22,7 +22,10 @@ from .llm import ModelError, ask_gemini, gemini_client
 
 log = logging.getLogger(__name__)
 
-LISTENING_MODEL = "gemini-3.5-transcribe"
+# This older model names the language and keeps to its script. gemini-3.5-transcribe often wrote Hindi and Telugu in
+# English letters, does not name the language, and allows only 3 recordings a minute.
+LISTENING_MODEL = "gemini-transcribe-1"
+FEW_WORDS = 4  # with fewer words than this, such as "yes, send it", the language is a guess
 SPEAKING_MODELS = (  # best first. When one reaches its limit, the next takes over
     "gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
 VOICE = "Kore"
@@ -31,6 +34,11 @@ AZURE_VOICES = {
     "ta-IN": "ta-IN-PallaviNeural", "kn-IN": "kn-IN-SapnaNeural", "ml-IN": "ml-IN-SobhanaNeural",
     "mr-IN": "mr-IN-AarohiNeural",
 }
+
+
+class Heard(NamedTuple):
+    text: str  # empty if nobody spoke
+    language: str | None  # a code such as te-IN, or None if nobody spoke
 
 
 class Sound(NamedTuple):
@@ -44,8 +52,11 @@ class Voice(Protocol):
 
 
 class Speech(Protocol):
-    def transcribe(self, audio: bytes, media_type: str, language: str) -> str:
-        """Return the words in a recording, or "" if there are none. The language is a code such as te-IN."""
+    def transcribe(self, audio: bytes, media_type: str, language: str | None, current: str | None = None) -> Heard:
+        """Return the words in a recording. Without a language, find out which one it is.
+
+        `current` is the language of the conversation so far. It decides when only a few words were said.
+        """
 
     def speak(self, text: str, language: str) -> Sound:
         """Read a text aloud."""
@@ -58,14 +69,32 @@ class GeminiSpeech:
         self._types = types
         self._client = gemini_client(api_key, base_url, version="v1beta")  # the stable version has no transcription
 
-    def transcribe(self, audio: bytes, media_type: str, language: str) -> str:
+    def transcribe(self, audio: bytes, media_type: str, language: str | None, current: str | None = None) -> Heard:
+        recording = self._types.Part.from_bytes(data=audio, mime_type=media_type)
+        if language:
+            text, _ = self._listen(recording, [language])
+            return Heard(text, language if text else None)
+        text, code = self._listen(recording)
+        if not text:
+            return Heard("", None)
+        found = next((name for name in AZURE_VOICES if name.split("-")[0] == code), None)
+        if current and found != current and len(text.split()) < FEW_WORDS:
+            again, _ = self._listen(recording, [current])
+            if again:
+                return Heard(again, current)
+        if not found:  # Hindi can be taken for Urdu, for example, so choose among the languages of the page
+            text = self._listen(recording, list(AZURE_VOICES))[0] or text
+            found = _language_of(text)
+        return Heard(text, found)
+
+    def _listen(self, recording: Any, languages: list[str] | None = None) -> tuple[str, str]:
+        """Return the words and the code of their language, such as "te". Google gives the code only if it was not told any."""
         types = self._types
         config = types.GenerateContentConfig(
-            # Only one language: with English as a second, Telugu came back in English letters.
-            audio_transcription_config=types.AudioTranscriptionConfig(language_codes=[language]))
-        recording = types.Part.from_bytes(data=audio, mime_type=media_type)
+            audio_transcription_config=types.AudioTranscriptionConfig(language_codes=languages))
         parts = _parts(ask_gemini(self._client, LISTENING_MODEL, recording, config))
-        return " ".join("".join(p.text or "" for p in parts).split())
+        codes = [p.audio_transcription.language_code for p in parts if p.audio_transcription]
+        return " ".join("".join(p.text or "" for p in parts).split()), (next(filter(None, codes), "")).split("-")[0].lower()
 
     def speak(self, text: str, language: str) -> Sound:
         types = self._types
@@ -90,6 +119,13 @@ class GeminiSpeech:
 def _parts(response: Any) -> list:
     content = response.candidates[0].content if response.candidates else None
     return (content.parts if content else None) or []
+
+
+def _language_of(text: str) -> str:
+    """The language of a text by its script, as in web/languages.js."""
+    scripts = {"hi-IN": "\u0900-\u097f", "te-IN": "\u0c00-\u0c7f", "ta-IN": "\u0b80-\u0bff",
+               "kn-IN": "\u0c80-\u0cff", "ml-IN": "\u0d00-\u0d7f"}
+    return next((name for name, letters in scripts.items() if re.search(f"[{letters}]", text)), "en-IN")
 
 
 def _wav(sound: bytes) -> bytes:

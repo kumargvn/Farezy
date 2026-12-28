@@ -9,7 +9,7 @@ from farezy import server
 from farezy.agent import SPOKEN
 from farezy.llm import ModelError
 from farezy.seed import seed_if_needed
-from farezy.speech import Sound
+from farezy.speech import Heard, Sound
 from test_agent import SEARCH, Script, call, count, say
 
 PAGE = "https://farezy.example"
@@ -47,8 +47,8 @@ def test_spoken_messages_ask_for_a_short_reply(client, spoken):
     seen = []
     generate = web.script.generate
     web.script.generate = lambda system, *rest: seen.append(system) or generate(system, *rest)
-    web.post("/api/chat", json={"text": "Hi", "spoken": spoken})
-    assert (SPOKEN in seen[0]) == spoken
+    web.post("/api/chat", json={"text": "Hi", "spoken": spoken, "lang": "ta-IN"})
+    assert (SPOKEN in seen[0]) == ("reply in Tamil" in seen[0]) == spoken
 
 
 def test_each_visitor_has_a_limit(client, conn, monkeypatch):
@@ -87,7 +87,7 @@ class FakeSpeech:
         return answer
 
     def transcribe(self, *asked):
-        return self._answer("దుబాయ్", *asked)
+        return self._answer(Heard("దుబాయ్", "te-IN"), *asked)
 
     def speak(self, *asked):
         return self._answer(Sound(b"ID3", "audio/mpeg"), *asked)
@@ -103,17 +103,19 @@ def spoken(conn, client):
 
 
 def record(web, visitor="203.0.113.5", lang="te-IN", content=b"sound" * 10_000, media_type="audio/webm;codecs=opus"):
-    return web.post("/api/listen", params={"lang": lang}, content=content,
+    return web.post(f"/api/listen?lang={lang}", content=content,
                     headers={"Content-Type": media_type, "X-Visitor": visitor})
 
 
 def test_recordings_become_text_and_answers_become_sound(spoken):
     web, chat_id, speech = spoken
     heard = record(web)
-    assert heard.json() == {"text": "దుబాయ్"} and heard.headers["access-control-allow-origin"] == PAGE
+    assert heard.json() == {"text": "దుబాయ్", "lang": "te-IN"} and heard.headers["access-control-allow-origin"] == PAGE
     sound = web.post("/api/speak", json={"chat_id": chat_id, "lang": "te-IN"})
     assert sound.content == b"ID3" and sound.headers["content-type"] == "audio/mpeg"
-    assert speech.asked == [(b"sound" * 10_000, "audio/webm", "te-IN"), ("Hello", "te-IN")]
+    assert speech.asked == [(b"sound" * 10_000, "audio/webm", "te-IN", None), ("Hello", "te-IN")]
+    record(web, lang="auto&current=mr-IN")
+    assert speech.asked[-1][2:] == (None, "mr-IN")
 
 
 def test_speech_service_only_gets_what_the_page_sends(spoken):
@@ -128,9 +130,9 @@ def test_speech_service_only_gets_what_the_page_sends(spoken):
 
 def test_speech_stays_within_the_free_limit(spoken):
     web, chat_id, speech = spoken
-    for visitor, sent in (("203.0.113.5", 8), ("203.0.113.6", 7)):
+    for visitor, sent in (("203.0.113.5", 8), ("203.0.113.6", 8), ("203.0.113.8", 4)):
         assert [record(web, visitor).status_code for _ in range(sent)] == [200] * sent
-    assert record(web, "203.0.113.7").json()["error"] == "speech_limit" and len(speech.asked) == 15
+    assert record(web, "203.0.113.7").json()["error"] == "speech_limit" and len(speech.asked) == 20
     speech.problem = ModelError("used up", limit_reached=True)
     refused = web.post("/api/speak", json={"chat_id": chat_id})
     assert refused.status_code == 503 and refused.json()["error"] == "speech_limit"

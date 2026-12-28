@@ -34,17 +34,11 @@
 .chat-head button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: none; font-size: 1.6rem; line-height: 1; color: var(--ink); }
 .chat-head button:hover { background: var(--cream); }
 
-#chat-choose { flex: 1; overflow-y: auto; padding: 1.5rem 1rem; background: var(--cream); }
-#chat-hint { margin: .25rem 0 1.25rem; color: var(--muted); }
-#chat-choices { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-#chat-choices button {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 5rem; padding: .6rem;
-  border: 2px solid transparent; border-radius: 1.25rem; background: #fff; color: var(--teal); box-shadow: var(--shadow);
-}
-#chat-choices button:hover { border-color: var(--marigold); }
-#chat-choices button:first-child { grid-column: 1 / -1; }
-#chat-choices strong { font-size: 1.45rem; line-height: 1.35; }
-#chat-choices span { font-size: .9375rem; color: var(--muted); }
+#chat-choose { flex: none; padding: .9rem 1rem; box-shadow: 0 1px 0 var(--line); }
+#chat-any { margin-bottom: .6rem; font-weight: 600; color: var(--teal); }
+#chat-choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+#chat-choices button { min-height: 2.75rem; padding: .3rem 1rem; border: 1px solid #8fa5a2; border-radius: 999px; background: #fff; color: var(--ink); }
+#chat-choices button:hover { border-color: var(--teal); background: var(--cream); }
 
 #chat-log { flex: 1; overflow-y: auto; padding: 1.25rem 1rem; display: flex; flex-direction: column; gap: .75rem; background: var(--cream); overscroll-behavior: contain; }
 .bubble { max-width: 88%; padding: .7rem 1rem; border-radius: 1.25rem; white-space: pre-line; overflow-wrap: anywhere; }

@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 # Google's free tier allows about 15 model calls a minute in all, and one message usually takes 1 to 3.
 LIMITS = (("visitor", "minute", 8), ("visitor", "day", 150), ("everyone", "day", 500))
 # (seconds, for each visitor, for everyone). Within the free limits for speech, which are separate from the chat's.
-LISTEN_LIMITS = ((60, 8, 15), (86_400, 100, 300))
+LISTEN_LIMITS = ((60, 8, 20), (86_400, 80, 250))  # some recordings are sent to Google twice
 SPEAK_LIMITS = ((60, 8, 15), (86_400, 60, 200))  # Azure alone allows 20 a minute
 MAX_BODY = 16_000  # bytes, enough for the longest message in any script
 MAX_RECORDING = 1_000_000  # bytes. The page stops after 30 seconds, which is about 200 KB
@@ -51,6 +51,7 @@ class ChatMessage(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_MESSAGE)
     chat_id: str | None = Field(None, max_length=64)
     spoken: bool = False
+    lang: Language | None = None  # the language that was spoken
 
 
 class ChatReply(Reply):
@@ -173,7 +174,7 @@ def create_app(
                 if over_limit(conn, _visitor(request)):
                     return _error(429, "too_many_messages", "Too many messages. Please wait a while")
                 agent = Agent(conn, model(), message.chat_id)
-                reply = agent.reply(message.text, spoken=message.spoken, cards=True)
+                reply = agent.reply(message.text, spoken=message.spoken, cards=True, language=message.lang)
                 return ChatReply(chat_id=agent.chat_id, **dict(reply))
         except ChatNotFound as error:
             return _error(404, "chat_not_found", str(error))
@@ -186,15 +187,19 @@ def create_app(
             return _error(503, "unavailable", "Farezy is not available")
 
     @app.post("/api/listen")
-    def listen(lang: Language, recording: Annotated[bytes, Depends(_recording)], request: Request):
-        """Turn a recording into text. It is not stored here."""
+    def listen(
+        lang: Language | Literal["auto"], recording: Annotated[bytes, Depends(_recording)], request: Request,
+        current: Language | None = None,
+    ):
+        """Turn a recording into text, and with "auto" say which language it is in. It is not stored here."""
         media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if media_type not in RECORDINGS or not recording:
             return _error(400, "bad_message", "This is not a recording that can be read")
         if not listening.use(_visitor(request)):
             return _error(429, "speech_limit", "The free speech limit is reached for now")
         try:
-            return {"text": speech().transcribe(recording, media_type, lang)}
+            heard = speech().transcribe(recording, media_type, None if lang == "auto" else lang, current)
+            return {"text": heard.text, "lang": heard.language}
         except ModelError as error:
             return _model_problem(error, "speech_limit")
 
