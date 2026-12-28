@@ -99,3 +99,21 @@ CREATE TABLE IF NOT EXISTS message_counts (
     count   integer NOT NULL,
     PRIMARY KEY (visitor, period, started)
 );
+
+-- Travelers who signed in with Google, and what they saved for their next visit.
+CREATE TABLE IF NOT EXISTS travelers (
+    id           text PRIMARY KEY,              -- Google's permanent number for the account ("sub")
+    name         text NOT NULL,
+    contact      text NOT NULL,                 -- their Google email address, until they change it
+    home_airport char(3) REFERENCES airports,
+    language     text,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  text PRIMARY KEY,
+    traveler_id text NOT NULL REFERENCES travelers ON DELETE CASCADE,
+    expires_at  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_traveler ON sessions (traveler_id);

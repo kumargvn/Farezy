@@ -82,9 +82,21 @@ These rules are checked in code, not only in the instructions to the AI:
 
 Asking for missing dates instead of guessing, reading the details back, staying on topic and replying in the traveler's language depend on the AI following its instructions.
 
+**Saved names and contacts** are not sent to the AI, because Google may keep chats on the free tier. The AI writes `SAVED_NAME` and `SAVED_CONTACT`, and the server puts in the real ones. A request with a saved contact is refused unless the reply that the traveler is answering showed that contact.
+
 **Message limits** apply to the web chat: 8 a minute and 150 a day for each network address, and 500 a day for everyone together. Speech through the server has its own limits: for each address 8 recordings a minute and 80 a day, and 8 spoken answers a minute and 60 a day. For everyone together it is 20 and 250 recordings, and 15 and 200 answers. All are set in `src/farezy/server.py`. Addresses are deleted about a day later, when the next message arrives.
 
 Chats hold names and contacts. They are deleted 30 days after the last message, the next time someone starts a chat. Booking requests are kept.
+
+## Signing in
+
+Travelers can sign in with Google so that Farezy remembers their name, email or phone, home airport and chat language. It is optional. The button shows when the page is built with a chat server and there is a Google client ID.
+
+To get one, create a **Web application** client in [Google Cloud](https://console.cloud.google.com/auth/clients). Under **Authorized JavaScript origins** add the page's addresses, plus `http://localhost` and `http://localhost:8000` for testing. Put the ID in `GOOGLE_CLIENT_ID` in `src/farezy/accounts.py`, or set the environment variable of the same name for both the page build and the server. The ID is public, and the client secret is not used.
+
+- The server checks Google's signed token, then gives the page its own session token, which lasts 90 days. The page keeps it in the browser's local storage, because the page and the server have different addresses and some browsers block cookies between them. The database holds only a hash of it.
+- **Delete my profile** removes the profile and ends its sessions on every device. Booking requests stay with the human agents.
+- `src/farezy/accounts.py` holds all of this, and `web/account.js` is its page.
 
 ## Tests
 

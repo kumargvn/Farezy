@@ -5,6 +5,7 @@ description = "Farezy travel agent: fare search, booking requests, and typed and
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    "google-auth[requests]>=2.40",
     "google-genai>=3",
     "httpx>=0.27",
     "psycopg[binary]>=3.2",

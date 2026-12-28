@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ValidationError
 
 from . import tools
+from .accounts import Profile
 from .llm import ChatModel
 from .models import (
     BookingReceipt, BookingRequest, CheapestDates, FareResults, FareSearch, Handoff, HandoffReceipt,
@@ -103,6 +104,22 @@ This message was spoken, and your reply will be read aloud
 - The message comes from speech recognition, which mishears names, cities, dates and numbers. If something looks
   wrong or unlikely, say what you understood and ask.
 - Ask the traveler to type their name and their email address or phone number, because those are often misheard.
+"""
+
+# The AI service may keep chats, so the model sees these words instead of what is in the profile.
+SAVED_NAME, SAVED_CONTACT = "SAVED_NAME", "SAVED_CONTACT"
+
+SIGNED_IN = f"""
+The traveler is signed in
+- Their name and contact are already saved, so do not ask for them, even where the rules above say to. You cannot see
+  them. The page shows them wherever you write {SAVED_NAME} and {SAVED_CONTACT}.
+- When they pick an option, go straight to repeating the details, and ask if you should send the request for
+  {SAVED_NAME}, {SAVED_CONTACT}. Write these two words exactly so, in every language.
+- After they agree, call create_booking_request with the name {SAVED_NAME} and the contact {SAVED_CONTACT}. Use the
+  same words in handoff_to_human. If they give another name or contact, use that instead.
+"""
+HOME = """\
+- Their home airport is {city} ({iata}). If they do not say where they fly from, use it and mention that you did.
 """
 
 LANGUAGES = {
@@ -210,6 +227,10 @@ def _said(messages: list[dict]) -> str:
     return "\n".join(m["text"] for m in messages if m["role"] == "user")
 
 
+def _last_reply(messages: list[dict]) -> str:
+    return next((m["text"] for m in reversed(messages) if m["role"] == "model"), "")
+
+
 def _tool_text(messages: list[dict]) -> str:
     results = [r["result"] for m in messages if m["role"] == "tool" for r in m["results"]]
     return json.dumps(results, ensure_ascii=False)
@@ -276,18 +297,22 @@ def _gave_contact(contact: str, said: str) -> bool:
 # --- The conversation ---------------------------------------------------------------
 
 def last_answer(conn: psycopg.Connection, chat_id: str) -> str:
-    """The latest thing Farezy said in a chat."""
+    """The latest thing Farezy said in a chat, without the traveler's saved name and contact."""
     row = conn.execute("SELECT messages -> -1 ->> 'text' AS text FROM chats WHERE id = %s", (chat_id,)).fetchone()
     if not row or not row["text"]:
         raise ChatNotFound("That chat was not found. It may have been deleted")
-    return row["text"]
+    return row["text"].replace(SAVED_NAME, "your saved name").replace(SAVED_CONTACT, "your saved contact")
 
 
 class Agent:
-    """One conversation. Pass the chat_id of an earlier one to continue it."""
+    """One conversation. Pass the chat_id of an earlier one to continue it, and the profile of a signed-in traveler."""
 
-    def __init__(self, conn: psycopg.Connection, model: ChatModel, chat_id: str | None = None):
+    def __init__(
+        self, conn: psycopg.Connection, model: ChatModel, chat_id: str | None = None, profile: Profile | None = None,
+    ):
         self.conn = conn
+        self.profile = profile
+        self._saved = {SAVED_NAME: profile.name, SAVED_CONTACT: profile.contact} if profile else {}
         self.model = model
         if chat_id:
             row = conn.execute("SELECT messages FROM chats WHERE id = %s", (chat_id,)).fetchone()
@@ -318,6 +343,10 @@ class Agent:
     def _answer(self, messages: list[dict], style: str) -> Reply:
         """Run the model and its tool calls until there is a reply that passes the checks."""
         instructions = INSTRUCTIONS.format(today=f"{date.today():%A %d %B %Y}") + style
+        if self.profile:
+            instructions += SIGNED_IN
+            if self.profile.home_airport:
+                instructions += HOME.format(city=self.profile.home_city, iata=self.profile.home_airport)
         earlier = messages[:-1]  # what the traveler could have seen when they wrote
         saved: dict[str, BaseModel] = {}
         options: list[Option] = []
@@ -337,6 +366,8 @@ class Agent:
                 messages.append({"role": "tool", "results": results})
                 continue
             problem = find_problem(answer["text"], messages)
+            if not self.profile and (SAVED_NAME in answer["text"] or SAVED_CONTACT in answer["text"]):
+                problem = "The traveler is not signed in now, so nothing is saved. Ask for their name and contact."
             if not problem:
                 break
             log.warning("Reply held back in chat %s: %s", self.chat_id, problem)
@@ -351,8 +382,11 @@ class Agent:
             )})
         else:
             messages.append({"role": "model", "text": FALLBACK, "calls": []})
+        text = messages[-1]["text"]
+        for word, value in self._saved.items():
+            text = text.replace(word, value)
         return Reply(
-            text=messages[-1]["text"], options=options if messages[-1]["text"] != FALLBACK else [],
+            text=text, options=options if messages[-1]["text"] != FALLBACK else [],
             booking=saved.get("create_booking_request"), handoff=saved.get("handoff_to_human"),
         )
 
@@ -361,11 +395,13 @@ class Agent:
         if name not in TOOLS:
             return {"error": "unknown_tool"}, None
         model, function, _ = TOOLS[name]
+        saved_contact = bool(self.profile) and args.get("contact") == SAVED_CONTACT
+        args = {k: self._saved.get(v, v) if k in ("name", "contact") else v for k, v in args.items()}
         try:
             query: Input = model.model_validate(args)
             if contact := getattr(query, "contact", None):
                 # The model must not make up a contact.
-                if not _gave_contact(contact, _said(messages)):
+                if not saved_contact and not _gave_contact(contact, _said(messages)):
                     raise tools.ToolError("contact_not_given", "The traveler did not write this contact. Ask them for it")
             if isinstance(query, Handoff) and not contact and not query.booking_reference:
                 if '"contact_needed"' not in _tool_text(earlier):
@@ -376,10 +412,13 @@ class Agent:
             if isinstance(query, BookingRequest):
                 # The option and contact must be older than the latest message, so there was a chance to agree to both.
                 extra["quoted"] = _quoted(_tool_text(earlier), query.itinerary_id)
-                if extra["quoted"] is None or not _gave_contact(contact, _said(earlier)):
+                # A saved contact must have been on the page in the reply that they are answering.
+                shown = SAVED_CONTACT in _last_reply(earlier) if saved_contact else _gave_contact(contact, _said(earlier))
+                if extra["quoted"] is None or not shown:
                     raise tools.ToolError("not_agreed_yet", (
                         "Not sent. Repeat the option, total price, passengers, name and contact to the traveler, "
-                        "and ask if you should send the request"))
+                        "and ask if you should send the request"
+                        + (f". Write {SAVED_NAME} and {SAVED_CONTACT} exactly so" if saved_contact else "")))
                 cheapest = _missed_cheapest([*earlier, messages[len(earlier)]], extra["quoted"])
                 if cheapest and '"cheaper_option"' not in _tool_text(earlier):  # after asking once, it is their choice
                     raise tools.ToolError("cheaper_option", (

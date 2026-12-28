@@ -1,0 +1,27 @@
+/* The sign-in button in the header, and the profile. */
+#account-open {
+  flex: none; max-width: 9rem; min-height: 2.75rem; padding: .4rem 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: #fff; color: var(--teal); font-weight: 600; border: 2px solid var(--teal); border-radius: 999px;
+}
+#account-open:hover { background: var(--cream); }
+#account { width: min(27rem, 100% - 2rem); max-height: calc(100dvh - 2rem); padding: 1.5rem; border: 0; border-radius: 1.5rem; color: var(--ink); box-shadow: 0 0 60px rgb(0 40 42 / .4); }
+#account::backdrop { background: rgb(0 40 42 / .45); }
+.account-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+.account-head h2 { font-size: 1.6rem; }
+.account-head button { width: 2.75rem; height: 2.75rem; margin-right: -.6rem; border: 0; border-radius: 50%; background: none; font-size: 1.6rem; line-height: 1; color: var(--ink); }
+.account-head button:hover { background: var(--cream); }
+#account-google { display: flex; justify-content: center; min-height: 2.75rem; margin: 1.5rem 0; }
+.account-small { font-size: .9375rem; line-height: 1.4; color: var(--muted); }
+#account-form { display: grid; gap: 1rem; }
+#account-form label { display: grid; gap: .25rem; font-weight: 600; }
+#account-form input, #account-form select { width: 100%; min-height: 2.9rem; padding: .4rem .8rem; border: 1px solid #8fa5a2; border-radius: .6rem; background: #fff; color: var(--ink); font-weight: 400; }
+.account-save { min-height: 2.9rem; border: 0; border-radius: 999px; background: var(--marigold); color: var(--deep); font-weight: 600; font-size: 1.1rem; }
+.account-save:hover { background: #ffc757; }
+.account-more { display: flex; flex-wrap: wrap; gap: .75rem; }
+#account button:disabled { opacity: .5; cursor: default; }
+#account-status:not(:empty) { margin-top: 1rem; font-weight: 600; color: var(--teal); }
+@media (max-width: 46rem) {
+  #account-open { margin-left: auto; }
+  /* There is no room for both. */
+  header:has(#account-open:not([hidden])) .tagline { display: none; }
+}

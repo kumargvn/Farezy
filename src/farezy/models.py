@@ -51,6 +51,12 @@ def clean_contact(value: str) -> str:
     return phone
 
 
+def clean_name(value: str) -> str:
+    if any(c.isdigit() for c in value) or not any(c.isalpha() for c in value):
+        raise ValueError("A name must have letters and no digits")
+    return value
+
+
 class Input(BaseModel):
     # Error text must not repeat what the traveler said, which could be a card number.
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
@@ -98,13 +104,7 @@ class BookingRequest(Input):
     language: Language = Field("en", description="Language code for the human's reply, such as en, hi or te")
 
     _contact = field_validator("contact")(clean_contact)
-
-    @field_validator("name")
-    @classmethod
-    def _name(cls, value: str) -> str:
-        if any(c.isdigit() for c in value) or not any(c.isalpha() for c in value):
-            raise ValueError("A name must have letters and no digits")
-        return value
+    _name = field_validator("name")(clean_name)
 
     @field_validator("notes")
     @classmethod

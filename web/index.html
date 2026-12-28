@@ -8,12 +8,14 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#003b3d">
 <meta name="farezy-api" content="">
+<meta name="farezy-google" content="">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/baloo-2-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/mukta-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="chat.css">
+<link rel="stylesheet" href="account.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -37,6 +39,7 @@
   <nav aria-label="Page sections">
     <a href="#fares">Fares</a><a href="#calendar">Calendar</a><a href="#places">Places</a><a href="#how">How it works</a><a href="#questions">Questions</a>
   </nav>
+  <button type="button" id="account-open" hidden>Sign in</button>
 </header>
 
 <main id="top">
@@ -168,6 +171,30 @@
     <form id="chat-form"><input id="chat-text" maxlength="2000" autocomplete="off" enterkeyhint="send"><button id="chat-send">Send</button></form>
     <p id="chat-note"></p>
   </div>
+</dialog>
+<dialog id="account" aria-labelledby="account-title">
+  <div class="account-head">
+    <h2 id="account-title">Sign in to Farezy</h2>
+    <button type="button" id="account-close" aria-label="Close">×</button>
+  </div>
+  <div id="account-guest">
+    <p>Next time, Farezy will remember your name, contact, home airport and language. You can search and chat without signing in.</p>
+    <div id="account-google"></div>
+    <p class="account-small">Google shares your name and email address with Farezy. You can change or delete your profile at any time.</p>
+  </div>
+  <form id="account-form" hidden>
+    <label>Name <input name="name" maxlength="200" autocomplete="name" required></label>
+    <label>Email or phone <input name="contact" maxlength="254" required></label>
+    <label>Home airport <select id="account-airport" name="home_airport"><option value="">Not set</option></select></label>
+    <label>Language for the chat <select name="language"><option value="">Detect it when I speak</option></select></label>
+    <button class="account-save">Save</button>
+    <p class="account-small">A travel agent uses your name and contact if you send a booking request. Farezy's AI is told your home airport, but not your saved name or contact.</p>
+    <div class="account-more">
+      <button type="button" class="plain" id="account-sign-out">Sign out</button>
+      <button type="button" class="plain" id="account-delete">Delete my profile</button>
+    </div>
+  </form>
+  <p id="account-status" role="status"></p>
 </dialog>
 <noscript><p class="demo">This page needs JavaScript to search the sample fares.</p></noscript>
 </body>

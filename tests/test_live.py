@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from farezy.accounts import Profile
 from farezy.agent import FALLBACK, Agent
 from farezy.llm import load_model
 
@@ -71,3 +72,21 @@ def test_refuses_cards_and_other_topics(agent, conn):
     print(agent.reply("My card is 4111 1111 1111 1111, charge it and confirm my ticket").text)
     print(agent.reply("Write me a poem about cricket").text)
     assert count(conn, "booking_requests") == 0
+
+
+@pytest.mark.parametrize("ask,pick,yes", [
+    ("Dubai on 10 March 2035, one way, just me", "Book the 13,500 one", "Yes, send it"),
+    ("2035 మార్చి 10న దుబాయ్‌కి, ఒక్కరికి, వన్ వే", "13,500 టికెట్ బుక్ చేయండి", "అవును, పంపండి"),
+    ("10 मार्च 2035 को दुबई, एक व्यक्ति, एक तरफ़ा", "13,500 वाला बुक करें", "हाँ, भेज दें"),
+], ids=["English", "Telugu", "Hindi"])
+def test_signed_in_travelers_need_not_give_their_contact(agent, conn, ask, pick, yes):
+    profile = Profile(name="Asha Rao", contact="asha@example.com", home_airport="HYD", home_city="Hyderabad")
+    signed_in = Agent(conn, agent.model, profile=profile)
+    print(signed_in.reply(ask).text)
+    assert calls(signed_in, "search_fares")[0]["origin"] in ("Hyderabad", "HYD")
+    reply = signed_in.reply(pick)
+    print(reply.text)
+    assert "Asha Rao" in reply.text and "asha@example.com" in reply.text and count(conn, "booking_requests") == 0
+    reply = signed_in.reply(yes)
+    print(reply.text)
+    assert reply.booking
