@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import secrets
+import time
 from datetime import date
 from decimal import Decimal
 
@@ -16,7 +17,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ValidationError
 
-from . import tools
+from . import testlog, tools
 from .llm import ChatModel
 from .models import (
     BookingReceipt, BookingRequest, CheapestDates, FareResults, FareSearch, Handoff, HandoffReceipt,
@@ -289,6 +290,7 @@ class Agent:
     def __init__(self, conn: psycopg.Connection, model: ChatModel, chat_id: str | None = None):
         self.conn = conn
         self.model = model
+        self.steps: list[dict] = []  # what the latest reply took, for the test log. Kept even if the reply fails
         if chat_id:
             row = conn.execute("SELECT messages FROM chats WHERE id = %s", (chat_id,)).fetchone()
             if not row:
@@ -300,6 +302,7 @@ class Agent:
 
     def reply(self, text: str, spoken: bool = False, cards: bool = False, language: str | None = None) -> Reply:
         """Answer one message, briefly if it was spoken or if the options are shown as cards. If this raises, the chat is unchanged and the message can be sent again."""
+        self.steps = []
         text = remove_card_numbers(text.replace("\0", "")).strip()
         if not text:
             raise ChatError("Please write a message")
@@ -323,12 +326,21 @@ class Agent:
         options: list[Option] = []
         corrected = False
         for _ in range(MAX_STEPS):
-            answer = self.model.generate(instructions, messages, TOOL_SPECS)
+            started = time.monotonic()
+            self.steps.append(step := {"seconds": 0.0})
+            try:
+                answer = self.model.generate(instructions, messages, TOOL_SPECS)
+            finally:
+                step["seconds"] = round(time.monotonic() - started, 2)
             messages.append(answer)
             if answer["calls"]:
                 results = []
                 for call in answer["calls"]:
+                    started = time.monotonic()
                     result, found = self._call(call["name"], call["args"], messages, earlier)
+                    self.steps.append({
+                        "tool": call["name"], "args": call["args"], "result": testlog.summarize(result),
+                        "seconds": round(time.monotonic() - started, 2)})
                     if isinstance(found, FareResults):
                         options = found.options
                     elif found:
@@ -340,6 +352,7 @@ class Agent:
             if not problem:
                 break
             log.warning("Reply held back in chat %s: %s", self.chat_id, problem)
+            step["held_back"] = problem
             if corrected:
                 messages.append({"role": "model", "text": FALLBACK, "calls": []})
                 break

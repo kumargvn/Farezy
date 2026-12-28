@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farezy test log</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="log.css">
+<script type="module" src="log.js"></script>
+</head>
+<body>
+<header>
+  <a class="logo" href="./" aria-label="Farezy, to the front page"><img src="farezy-logo.svg" alt="" width="154" height="42"></a>
+  <h1>Test log</h1>
+</header>
+<main class="wrap">
+  <form id="open">
+    <label for="key">Log key</label>
+    <input id="key" type="password" autocomplete="current-password" required>
+    <button>Open the log</button>
+    <p>The key is the value of <code>FAREZY_LOG_KEY</code> in Render, under Environment.</p>
+  </form>
+  <p id="status" role="status"></p>
+  <section id="log" hidden>
+    <div class="tools">
+      <label>Show <select id="show">
+        <option value="all">everything</option>
+        <option value="problems">only problems</option>
+        <option value="no-fares">chats without fares</option>
+      </select></label>
+      <button id="refresh" type="button">Refresh</button>
+      <button id="download" type="button">Download CSV</button>
+      <button id="close" type="button">Forget the key</button>
+    </div>
+    <p id="summary"></p>
+    <div id="chats"></div>
+  </section>
+</main>
+</body>
+</html>

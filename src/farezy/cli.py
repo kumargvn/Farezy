@@ -6,7 +6,7 @@ import sys
 from dotenv import find_dotenv, load_dotenv
 from pydantic import ValidationError
 
-from . import tools
+from . import testlog, tools
 from .agent import Agent, ChatError
 from .db import connect
 from .llm import ModelError, load_model
@@ -83,6 +83,7 @@ def main() -> None:
     p.add_argument("city")
     p = commands.add_parser("policy", help="answer a policy question")
     p.add_argument("question")
+    commands.add_parser("log", help="write the test log as a CSV file, such as: farezy log > farezy-log.csv")
     args = vars(parser.parse_args())
     command = args.pop("command")
 
@@ -114,6 +115,8 @@ def main() -> None:
             elif command == "nearby":
                 for a in tools.nearby_airports(conn, args["city"]):
                     print(f"{a.iata}  {a.city}, {a.distance_km} km")
+            elif command == "log":
+                sys.stdout.buffer.write(testlog.to_csv(testlog.read(conn)).encode())
             elif command == "policy":
                 result = tools.get_policy_answer(conn, args["question"])
                 print("\n".join(a["answer"] for a in result.answers) or "No answer found")

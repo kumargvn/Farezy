@@ -4,9 +4,12 @@ Settings, from the environment:
     FAREZY_ORIGINS    sites whose pages may call this server, separated by commas
     FAREZY_IP_HEADER  the header in which the hosting service puts the visitor's address. Set it only if
                       the service always overwrites that header, or visitors can fake it to avoid the limit.
+    FAREZY_LOG_KEY    the password of the test log. The log is written without it, but nobody can open it here.
 """
 
+import hmac
 import ipaddress
+import json
 import logging
 import os
 import time
@@ -17,13 +20,14 @@ from threading import Lock
 from typing import Annotated, Literal
 
 import psycopg
-from fastapi import Depends, FastAPI, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .agent import MAX_MESSAGE, Agent, ChatError, ChatNotFound, Reply, last_answer
+from . import testlog
+from .agent import FALLBACK, MAX_MESSAGE, Agent, ChatError, ChatNotFound, Reply, last_answer
 from .db import connect
 from .llm import ChatModel, ModelError, load_model
 from .speech import Speech, load_speech
@@ -36,6 +40,9 @@ LIMITS = (("visitor", "minute", 8), ("visitor", "day", 150), ("everyone", "day",
 # (seconds, for each visitor, for everyone). Within the free limits for speech, which are separate from the chat's.
 LISTEN_LIMITS = ((60, 8, 20), (86_400, 80, 250))  # some recordings are sent to Google twice
 SPEAK_LIMITS = ((60, 8, 15), (86_400, 60, 200))  # Azure alone allows 20 a minute
+LOG_LIMITS = ((60, 30, 60), (86_400, 1000, 1500))  # rows written, so that nobody can fill the free database
+LOG_KEY_LIMITS = ((60, 10, 30),)  # tries to open the log
+SHORTEST_LOG_KEY = 16
 MAX_BODY = 16_000  # bytes, enough for the longest message in any script
 MAX_RECORDING = 1_000_000  # bytes. The page stops after 30 seconds, which is about 200 KB
 RECORDINGS = ("audio/webm", "audio/mp4", "audio/ogg")
@@ -68,12 +75,17 @@ async def _recording(request: Request) -> bytes:
     return await request.body()
 
 
-Code = Literal["too_many_messages", "ai_limit", "speech_limit", "ai_unavailable", "chat_not_found", "bad_message", "unavailable"]
+Code = Literal["too_many_messages", "ai_limit", "speech_limit", "ai_unavailable", "chat_not_found", "bad_message", "unavailable",
+               "log_off", "wrong_key"]
 
 
 def _error(status: int, code: Code, message: str) -> JSONResponse:
     """The page translates the code. The message is for people reading the response."""
     return JSONResponse({"error": code, "message": message}, status_code=status)
+
+
+def _outcome(response: object) -> str:
+    return json.loads(response.body)["error"] if isinstance(response, JSONResponse) else "ok"
 
 
 def _visitor(request: Request) -> str:
@@ -144,6 +156,13 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="Farezy", docs_url=None, redoc_url=None, openapi_url=None)
     listening, speaking = Allowance(LISTEN_LIMITS), Allowance(SPEAK_LIMITS)
+    logging_rows, opening_log = Allowance(LOG_LIMITS), Allowance(LOG_KEY_LIMITS)
+
+    def note(later: BackgroundTasks, request: Request, started: float, response: object, **row) -> None:
+        """Write to the test log after the answer is sent, so the traveler does not wait for it."""
+        if logging_rows.use(_visitor(request)):
+            row.setdefault("outcome", _outcome(response))
+            later.add_task(testlog.save, connection, row | {"seconds": round(time.monotonic() - started, 2)})
 
     @app.middleware("http")
     async def check_request(request: Request, call_next):
@@ -168,58 +187,100 @@ def create_app(
         return {"ok": True}
 
     @app.post("/api/chat", response_model=ChatReply)
-    def chat(message: ChatMessage, request: Request):
+    def chat(message: ChatMessage, request: Request, later: BackgroundTasks):
+        started = time.monotonic()
+        agent, problem = None, None
         try:
             with connection() as conn:
                 if over_limit(conn, _visitor(request)):
-                    return _error(429, "too_many_messages", "Too many messages. Please wait a while")
-                agent = Agent(conn, model(), message.chat_id)
-                reply = agent.reply(message.text, spoken=message.spoken, cards=True, language=message.lang)
-                return ChatReply(chat_id=agent.chat_id, **dict(reply))
+                    response = _error(429, "too_many_messages", "Too many messages. Please wait a while")
+                else:
+                    agent = Agent(conn, model(), message.chat_id)
+                    reply = agent.reply(message.text, spoken=message.spoken, cards=True, language=message.lang)
+                    response = ChatReply(chat_id=agent.chat_id, **dict(reply))
         except ChatNotFound as error:
-            return _error(404, "chat_not_found", str(error))
+            response = _error(404, "chat_not_found", str(error))
         except ChatError as error:
-            return _error(400, "bad_message", str(error))
+            response = _error(400, "bad_message", str(error))
         except ModelError as error:
-            return _model_problem(error, "ai_limit")
-        except psycopg.Error:
-            log.exception("Database problem")
-            return _error(503, "unavailable", "Farezy is not available")
+            response, problem = _model_problem(error, "ai_limit"), str(error)
+        except Exception as error:  # the database, or a mistake in our own code, which the test log should show
+            log.exception("The chat failed")
+            response, problem = _error(503, "unavailable", "Farezy is not available"), f"{type(error).__name__}: {error}"
+        answer = response.text if isinstance(response, ChatReply) else None
+        note(later, request, started, response, kind="chat", chat_id=agent.chat_id if agent else message.chat_id,
+             spoken=message.spoken, language=message.lang, said=message.text, answer=answer, problem=problem,
+             steps=agent.steps if agent else [], **({"outcome": "fallback"} if answer == FALLBACK else {}))
+        return response
 
     @app.post("/api/listen")
     def listen(
         lang: Language | Literal["auto"], recording: Annotated[bytes, Depends(_recording)], request: Request,
-        current: Language | None = None,
+        later: BackgroundTasks, current: Language | None = None,
     ):
-        """Turn a recording into text, and with "auto" say which language it is in. It is not stored here."""
+        """Turn a recording into text, and with "auto" say which language it is in. The recording is not stored here."""
+        started = time.monotonic()
+        heard, problem, outcome = None, None, {}
         media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if media_type not in RECORDINGS or not recording:
             return _error(400, "bad_message", "This is not a recording that can be read")
         if not listening.use(_visitor(request)):
-            return _error(429, "speech_limit", "The free speech limit is reached for now")
-        try:
-            heard = speech().transcribe(recording, media_type, None if lang == "auto" else lang, current)
-            return {"text": heard.text, "lang": heard.language}
-        except ModelError as error:
-            return _model_problem(error, "speech_limit")
+            response = _error(429, "speech_limit", "The free speech limit is reached for now")
+        else:
+            try:
+                heard = speech().transcribe(recording, media_type, None if lang == "auto" else lang, current)
+                response = {"text": heard.text, "lang": heard.language}
+                outcome = {} if heard.text else {"outcome": "nothing_heard"}
+            except ModelError as error:
+                response, problem = _model_problem(error, "speech_limit"), str(error)
+        note(later, request, started, response, kind="listen", language=heard.language if heard else None,
+             said=heard.text if heard else None, problem=problem, **outcome)
+        return response
 
     @app.post("/api/speak", response_class=Response)
-    def speak(wanted: SpeakRequest, request: Request):
+    def speak(wanted: SpeakRequest, request: Request, later: BackgroundTasks):
         """Read the last answer of a chat aloud."""
+        started = time.monotonic()
+        problem = None
         if not speaking.use(_visitor(request)):
-            return _error(429, "speech_limit", "The free speech limit is reached for now")
+            response = _error(429, "speech_limit", "The free speech limit is reached for now")
+        else:
+            try:
+                with connection() as conn:
+                    text = last_answer(conn, wanted.chat_id)
+                sound = speech().speak(text, wanted.lang)
+                response = Response(sound.data, media_type=sound.media_type)
+            except ChatNotFound as error:
+                response = _error(404, "chat_not_found", str(error))
+            except ModelError as error:
+                response, problem = _model_problem(error, "speech_limit"), str(error)
+            except psycopg.Error as error:
+                log.exception("Database problem")
+                response, problem = _error(503, "unavailable", "Farezy is not available"), type(error).__name__
+        note(later, request, started, response, kind="speak", chat_id=wanted.chat_id, language=wanted.lang, problem=problem)
+        return response
+
+    @app.get("/api/log")
+    def read_log(request: Request, format: Literal["json", "csv"] = "json"):
+        """The test log, for whoever has its key. The key comes in a header, so it stays out of addresses and server logs."""
+        key = os.environ.get("FAREZY_LOG_KEY", "").strip()
+        if len(key) < SHORTEST_LOG_KEY:
+            return _error(404, "log_off", f"Set FAREZY_LOG_KEY to at least {SHORTEST_LOG_KEY} characters to open the log")
+        if not opening_log.use(_visitor(request)):
+            return _error(429, "too_many_messages", "Too many tries. Please wait a minute")
+        given = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        if not hmac.compare_digest(given.encode(), key.encode()):
+            return _error(401, "wrong_key", "That key is not right")
         try:
             with connection() as conn:
-                text = last_answer(conn, wanted.chat_id)
-            sound = speech().speak(text, wanted.lang)
-            return Response(sound.data, media_type=sound.media_type)
-        except ChatNotFound as error:
-            return _error(404, "chat_not_found", str(error))
-        except ModelError as error:
-            return _model_problem(error, "speech_limit")
+                rows = testlog.read(conn)
         except psycopg.Error:
             log.exception("Database problem")
             return _error(503, "unavailable", "Farezy is not available")
+        private = {"Cache-Control": "no-store"}
+        if format == "csv":
+            return Response(testlog.to_csv(rows), media_type="text/csv; charset=utf-8", headers=private)
+        return JSONResponse({"rows": testlog.to_json(rows), "keep_days": testlog.KEEP_DAYS}, headers=private)
 
     if web:
         app.mount("/", StaticFiles(directory=web, html=True))

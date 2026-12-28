@@ -18,6 +18,8 @@ services:
         sync: false
       - key: AZURE_SPEECH_REGION
         sync: false
+      - key: FAREZY_LOG_KEY  # the password of the test log at /log.html
+        generateValue: true
       - key: FAREZY_ORIGINS
         value: https://farezy.netlify.app
       - key: FAREZY_IP_HEADER
