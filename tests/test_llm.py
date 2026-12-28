@@ -111,7 +111,7 @@ def test_speech_goes_to_google_and_back(google):
     bare = {"inlineData": {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(b"\0\1").decode()}}
     limit = 429, {"error": {"code": 429, "message": "Quota exceeded"}}
     replies += [answer({"text": " దుబాయ్ \n"}), limit, answer(sound)]
-    assert speech.transcribe(b"sound", "audio/webm", "te-IN") == "దుబాయ్"
+    assert speech.transcribe(b"sound", "audio/webm", "te-IN") == ("దుబాయ్", "te-IN")
     recording, config = requests[0]["contents"][0]["parts"][0], requests[0]["generationConfig"]
     assert base64.b64decode(recording["inlineData"]["data"]) == b"sound"
     assert config["audioTranscriptionConfig"]["language_codes"] == ["te-IN"]
@@ -123,6 +123,25 @@ def test_speech_goes_to_google_and_back(google):
     with pytest.raises(ModelError) as raised:
         speech.speak("Hello", "en-IN")
     assert raised.value.limit_reached and not replies
+
+
+def heard(text, code=None):
+    return answer({"text": text, "audioTranscription": {"text": text} | ({"languageCode": code} if code else {})})
+
+
+@pytest.mark.parametrize("current,sent,result,hints", [
+    (None, [heard("दुबईला तिकीट किती आहे?", "mr")], ("दुबईला तिकीट किती आहे?", "mr-IN"), [None]),
+    ("te-IN", [heard("What is the cheapest fare?", "en")], ("What is the cheapest fare?", "en-IN"), [None]),
+    ("mr-IN", [heard("हो, पाठवा.", "hi"), heard("हो, पाठवा.")], ("हो, पाठवा.", "mr-IN"), [None, ["mr-IN"]]),  # too short to be sure
+    (None, [heard("دبئی کا ٹکٹ", "ur"), heard("दुबई का टिकट")], ("दुबई का टिकट", "hi-IN"), [None, list(AZURE_VOICES)]),
+    ("te-IN", [answer()], ("", None), [None]),
+])
+def test_finds_the_language_that_was_spoken(google, current, sent, result, hints):
+    model, replies, requests = google
+    speech = GeminiSpeech("test-key", model._client._api_client._http_options.base_url)
+    replies += sent
+    assert speech.transcribe(b"sound", "audio/webm", None, current) == result
+    assert [r["generationConfig"]["audioTranscriptionConfig"].get("language_codes") for r in requests] == hints
 
 
 @pytest.fixture
